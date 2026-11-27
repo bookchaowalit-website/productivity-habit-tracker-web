@@ -1,0 +1,56 @@
+# 01 — Business process (As-Is / To-Be)
+
+productivity-habit-tracker-web (Habit Patchbay) คือตารางนิสัย 14 วันฝั่งเบราว์เซอร์ ผู้ใช้เพิ่ม/เปลี่ยนชื่อ/ลบเลน กดติ๊กรายวัน และดู streak โดยข้อมูลอยู่ใน `localStorage` (`habit-tracker-v2`) เท่านั้น ลบแล้วมี Undo 6 วินาที มี `/api/mcp` แบบ stateless ที่ให้เลนเริ่มต้นและคำนวณ streak จากวันที่ผู้เรียกส่งมา
+
+Last reviewed: 2026-11-28 · commit `6e9aef9`
+
+## As-Is (จากโค้ดวันนี้)
+
+```mermaid
+flowchart LR
+  V["Visitor opens /"] --> SRV["server and static build render without a date"]
+  SRV --> TODAY["todayStore: local date in browser, refreshed every 60 s"]
+  TODAY --> LOAD["habitStore: read localStorage habit-tracker-v2"]
+  LOAD --> PARSE{"parseHabits: usable array?"}
+  PARSE -->|"nothing saved or wrong shape"| SEED["3 starter lanes"]
+  PARSE -->|yes| KEEP["keep valid lanes; ignore bad lanes and bad check keys"]
+  SEED --> GRID["grid of last 14 days, Today and 14-day signals, streaks"]
+  KEEP --> GRID
+  GRID --> TICK["tap a cell: toggle check for that day"]
+  GRID --> ADD["add lane: max 60 chars; blank or duplicate name changes nothing"]
+  GRID --> REN["rename lane, history kept"]
+  GRID --> REM["remove lane: Undo toast 6 s, one batch restores all with check-ins"]
+  TICK --> SAVE["write on latest saved data + storage event to other tabs"]
+  ADD --> SAVE
+  REN --> SAVE
+  REM --> SAVE
+  SAVE -->|"storage blocked or full"| MEM["kept in memory for this tab, lost on reload"]
+  MCP["POST /api/mcp"] --> RPC["JSON-RPC initialize, tools/list, tools/call"]
+  RPC --> T1["get_starter_lanes"]
+  RPC --> T2["streak(checked days, today) with the page's streak rule"]
+  RPC -->|"bad JSON, unknown method or tool, bad date"| E["400 JSON-RPC error"]
+```
+
+Sources: `app/page.tsx`, `lib/habits.ts`, `lib/local-store.ts`, `app/api/mcp/route.ts`, `lib/sentry.ts`, `PRODUCT.md`
+
+ข้อเท็จจริงจากโค้ด:
+
+- เซิร์ฟเวอร์ไม่เห็นนิสัยของผู้ใช้เลย; ล้าง site data แล้วข้อมูลหาย ไม่มีบัญชี ซิงก์ การเตือน หรือกราฟ
+- เช็กที่เก่ากว่า 14 วันยังถูกเก็บแต่ไม่แสดง
+- ความไม่ตรงกันชั่วคราวระหว่างหลายแท็บ และกรณี Undo ที่ชื่อชนกัน เป็นข้อจำกัดที่รับไว้แล้วใน `PRODUCT.md` §Known limits
+- `PRODUCT.md` (2026-10-23) ว่า Git link ของ Vercel ชี้ repo เก่าและ push ไป main ไม่ deploy; สถานะวันนี้ [ต้องยืนยัน]
+
+## To-Be (ไม่มี)
+
+ไม่มี To-Be ที่เขียนไว้ `PRODUCT.md` §Known limits เป็นรายการข้อจำกัดที่รับไว้ (รวมถึงการตัดสินใจ 2026-11-18 ว่าไม่ทำถังขยะ) ไม่ได้เป็นสถานะเป้าหมาย
+
+## Gap
+
+| ID | As-Is → To-Be | Status | Owner | Evidence |
+|---|---|---|---|---|
+| G1 | push ไป main ไม่ deploy (Vercel Git link ชี้ repo เก่า ตาม PRODUCT.md 2026-10-23) → push = deploy | decide | owner | `PRODUCT.md` §Live URL and deploy state, owner action D9 [ต้องยืนยัน] |
+| G2 | ไม่มี To-Be ของกระบวนการ (เช่น การเตือน ประวัติเกิน 14 วัน กราฟ) → owner กำหนด | decide | owner | `PRODUCT.md` §What does not work |
+
+## Open questions
+
+- Vercel Git link ถูกเชื่อมกับ repo ปัจจุบันแล้วหรือยัง (PRODUCT.md ลงวันที่ 2026-10-23)
