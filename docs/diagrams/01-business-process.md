@@ -42,7 +42,7 @@ Sources: `app/page.tsx`, `lib/habits.ts`, `lib/local-store.ts`, `app/api/mcp/rou
 - ข้อมูลนิสัยไม่ออกจากเบราว์เซอร์ ยกเว้นรายงาน error ไป Sentry เมื่อมี `NEXT_PUBLIC_SENTRY_DSN` (`beforeSend` ลบ request, user, breadcrumbs, extra, ตัด query/hash ใน URL และข้อความ error, ไม่ส่ง performance transaction)
 - เช็กที่เก่ากว่า 14 วันยังถูกเก็บแต่ไม่แสดง
 - ความไม่ตรงกันชั่วคราวระหว่างหลายแท็บ และกรณี Undo ที่ชื่อชนกัน เป็นข้อจำกัดที่รับไว้แล้วใน `PRODUCT.md` §Known limits
-- `PRODUCT.md` (2026-10-23) ว่า Git link ของ Vercel ชี้ repo เก่าและ push ไป main ไม่ deploy; สถานะวันนี้ [ต้องยืนยัน]
+- Vercel Git link ของโปรเจกต์ `bookchaowalit-habit-tracker-frontend` ชี้ repo นี้ branch production `main` (ตรวจผ่าน Vercel API 2026-11-28) push ไป main จึง deploy; production = `6e9aef9` ส่วน main HEAD `d7fc4ee` ล้ำหน้าเฉพาะ commit ใน `docs/`
 
 ## To-Be (ไม่มี)
 
@@ -52,9 +52,9 @@ Sources: `app/page.tsx`, `lib/habits.ts`, `lib/local-store.ts`, `app/api/mcp/rou
 
 | ID | As-Is → To-Be | Status | Owner | Evidence |
 |---|---|---|---|---|
-| G1 | push ไป main ไม่ deploy (Vercel Git link ชี้ repo เก่า ตาม PRODUCT.md 2026-10-23) → push = deploy | decide | owner | `PRODUCT.md` §Live URL and deploy state, owner action D9 [ต้องยืนยัน] |
+| G1 | push ไป main ไม่ deploy (Vercel Git link ชี้ repo เก่า ตาม PRODUCT.md 2026-10-23) → push = deploy | done | owner | `PRODUCT.md` §Live URL and deploy state, owner action D9; Vercel API 2026-11-28: project `bookchaowalit-habit-tracker-frontend` Git link → `bookchaowalit-website/productivity-habit-tracker-web`, production branch `main` |
 | G2 | ไม่มี To-Be ของกระบวนการ (เช่น การเตือน ประวัติเกิน 14 วัน กราฟ) → owner กำหนด | decide | owner | `PRODUCT.md` §What does not work |
 
 ## Open questions
 
-- Vercel Git link ถูกเชื่อมกับ repo ปัจจุบันแล้วหรือยัง (PRODUCT.md ลงวันที่ 2026-10-23)
+- ไม่มีคำถามค้างเรื่อง deploy (production ตรงกับ commit ที่ review)
