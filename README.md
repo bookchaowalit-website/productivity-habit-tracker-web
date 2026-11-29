@@ -2,7 +2,7 @@
 
 A 14-day habit grid kept in this browser: three starter lanes, add or remove lanes, tap days to check them and watch the streak.
 
-Live: https://habit-tracker.bookchaowalit.com (deployed by Vercel CLI; it can lag `main`, see `PRODUCT.md`).
+Live: https://habit-tracker.bookchaowalit.com (deployed by Vercel Git on push to `main`, see `PRODUCT.md`).
 
 ## What it does not do
 
