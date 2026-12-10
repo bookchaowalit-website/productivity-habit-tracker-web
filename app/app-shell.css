@@ -308,10 +308,13 @@ html { scroll-padding-top: 64px; scroll-padding-bottom: calc(16px + var(--as-toa
 @container (min-width: 356px) { .as-days { grid-template-columns: repeat(7, minmax(44px, 1fr)); gap: 4px; padding: 0 12px 16px; } }
 @container (min-width: 380px) { .as-days { gap: 6px; padding: 0 16px 16px; } }
 /* Habit rows: tick, name, Rename, Remove. Renaming puts the form in place of the name and both buttons. */
-.as-row-check.as-row.as-row-habit { grid-template-columns: 44px minmax(0, 1fr) 44px 44px; gap: 4px 8px; }
+.as-row-check.as-row.as-row-habit { grid-template-columns: 44px minmax(0, 1fr) 44px 12px 44px; gap: 4px 8px; }
+.as-row-check.as-row.as-row-habit .as-remove { grid-column: 5; }
 .as-row-check.as-row.as-row-habit[data-renaming="true"] { grid-template-columns: 44px minmax(0, 1fr); }
 .as-plain.as-icon.as-edit:hover { color: var(--as-fg); }
 .as-goal-actions { display: flex; flex: none; gap: 0; margin: -8px -8px 0 0; }
+/* Remove sits apart from Rename in the 14-day view too: a 12px gap before it, both 44px hit areas. */
+.as-goal-actions .as-remove { margin-left: 12px; }
 .as-rename { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; width: 100%; min-width: 0; }
 .as-rename input { width: 100%; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--as-field-line); border-radius: 10px; background: var(--as-bg); font-size: 16px; }
 .as-rename input:focus-visible { outline: 3px solid var(--as-focus); outline-offset: 0; }

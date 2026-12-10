@@ -229,6 +229,40 @@ describe("remove and undo", () => {
   });
 });
 
+describe("delete with undo", () => {
+  it("Remove, then Undo, brings back the same habit with its id, check-ins and place", () => {
+    act(() => { $<HTMLInputElement>('[aria-label="Done today: Read before bed"]')!.click(); });
+    const before = saved();
+    press($('[aria-label="Remove Read before bed"]')!, 1);
+    expect(rowNames()).toEqual(["Move for 20 min", "One deep-work block"]);
+    expect(saved().map((h: { name: string }) => h.name)).toEqual(["Move for 20 min", "One deep-work block"]);
+    press(button("Undo"));
+    expect(rowNames()).toEqual(["Move for 20 min", "Read before bed", "One deep-work block"]);
+    expect(saved()).toEqual(before);
+    expect(saved()[1].checks[TODAY]).toBe(true);
+  });
+
+  it("Remove, then no Undo for 6 seconds, deletes the habit for good", () => {
+    vi.useFakeTimers();
+    press($('[aria-label="Remove Read before bed"]')!, 1);
+    act(() => { vi.advanceTimersByTime(5999); });
+    expect($(".as-toast")).not.toBeNull();
+    act(() => { vi.advanceTimersByTime(1); });
+    expect($(".as-toast")).toBeNull();
+    expect(rowNames()).toEqual(["Move for 20 min", "One deep-work block"]);
+    expect(saved().map((h: { name: string }) => h.name)).toEqual(["Move for 20 min", "One deep-work block"]);
+  });
+
+  it("Remove sits apart from Rename: a gap before it in both views, and its own class", async () => {
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync(`${process.cwd()}/app/app-shell.css`, "utf8");
+    expect(css).toContain(".as-row-check.as-row.as-row-habit { grid-template-columns: 44px minmax(0, 1fr) 44px 12px 44px; gap: 4px 8px; }");
+    expect(css).toContain(".as-row-check.as-row.as-row-habit .as-remove { grid-column: 5; }");
+    expect(css).toContain(".as-goal-actions .as-remove { margin-left: 12px; }");
+    expect($('[aria-label="Remove Read before bed"]')!.classList.contains("as-remove")).toBe(true);
+  });
+});
+
 describe("review 2026-11-18", () => {
   it("counts carry their unit: Today shows done/total, history says check-ins", () => {
     const side = $(".as-side")!;

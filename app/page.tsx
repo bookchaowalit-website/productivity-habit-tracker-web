@@ -220,7 +220,7 @@ export default function Home() {
     return (
       <>
         <button type="button" className="as-plain as-icon as-edit" data-rename={habit.id} aria-label={`Rename ${habit.name}`} onClick={() => setRenaming({ id: habit.id, draft: habit.name, focus: true })}><PencilIcon /></button>
-        <button type="button" className="as-plain as-icon" aria-label={`Remove ${habit.name}`} onClick={(event) => remove(habit, event.detail === 0)}><XIcon /></button>
+        <button type="button" className="as-plain as-icon as-remove" aria-label={`Remove ${habit.name}`} onClick={(event) => remove(habit, event.detail === 0)}><XIcon /></button>
       </>
     );
   }
