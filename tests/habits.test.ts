@@ -179,3 +179,57 @@ describe("sample history", () => {
     expect(parseSample('{"a":["2026-03-01","x",3],"b":"no"}')).toEqual({ a: ["2026-03-01"] });
   });
 });
+
+describe("sample history", () => {
+  const today = "2026-03-14";
+
+  it("adds the sample to lanes with no check-ins, never today, and clears only its own days", () => {
+    const { habits, marks } = addSampleHistory(SEED_HABITS, today);
+    expect(hasHistory(SEED_HABITS)).toBe(false);
+    expect(hasHistory(habits)).toBe(true);
+    expect(habits.every((habit) => !habit.checks[today])).toBe(true);
+    expect(currentStreak(habits[0].checks, today)).toBe(5);
+    expect(marks.read).toEqual(Object.keys(habits[1].checks));
+    const withReal = toggleCheck(habits, "read", today);
+    expect(clearSampleHistory(withReal, marks).map((habit) => habit.checks)).toEqual([{}, { [today]: true }, {}]);
+  });
+
+  it("leaves a list with real check-ins alone", () => {
+    const real = toggleCheck(SEED_HABITS, "move", today);
+    expect(addSampleHistory(real, today)).toEqual({ habits: real, marks: {} });
+  });
+
+  it("parses the saved sample record and ignores bad entries", () => {
+    expect(parseSample(null)).toBeNull();
+    expect(parseSample("{")).toBeNull();
+    expect(parseSample("[]")).toBeNull();
+    expect(parseSample('{"a":["2026-03-01","x",3],"b":"no"}')).toEqual({ a: ["2026-03-01"] });
+  });
+});
+
+describe("sample history", () => {
+  const today = "2026-03-14";
+
+  it("adds the sample to lanes with no check-ins, never today, and clears only its own days", () => {
+    const { habits, marks } = addSampleHistory(SEED_HABITS, today);
+    expect(hasHistory(SEED_HABITS)).toBe(false);
+    expect(hasHistory(habits)).toBe(true);
+    expect(habits.every((habit) => !habit.checks[today])).toBe(true);
+    expect(currentStreak(habits[0].checks, today)).toBe(5);
+    expect(marks.read).toEqual(Object.keys(habits[1].checks));
+    const withReal = toggleCheck(habits, "read", today);
+    expect(clearSampleHistory(withReal, marks).map((habit) => habit.checks)).toEqual([{}, { [today]: true }, {}]);
+  });
+
+  it("leaves a list with real check-ins alone", () => {
+    const real = toggleCheck(SEED_HABITS, "move", today);
+    expect(addSampleHistory(real, today)).toEqual({ habits: real, marks: {} });
+  });
+
+  it("parses the saved sample record and ignores bad entries", () => {
+    expect(parseSample(null)).toBeNull();
+    expect(parseSample("{")).toBeNull();
+    expect(parseSample("[]")).toBeNull();
+    expect(parseSample('{"a":["2026-03-01","x",3],"b":"no"}')).toEqual({ a: ["2026-03-01"] });
+  });
+});

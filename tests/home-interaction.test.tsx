@@ -79,6 +79,52 @@ describe("sample history", () => {
   });
 });
 
+describe("sample history", () => {
+  it("is offered only with no check-ins, fills the same saved list with a labelled sample, and Clear sample takes only it out", () => {
+    press(button("Try with sample history"));
+    expect(button("Try with sample history")).toBeUndefined();
+    expect($(".ht-sample")!.textContent).toContain("Sample history — clear it any time");
+    expect(host.textContent).toContain("5-day streak");
+    // Stored the same way as real check-ins, never on today.
+    expect(Object.keys(saved()[0].checks)).toHaveLength(11);
+    expect(saved()[0].checks[TODAY]).toBeUndefined();
+    expect(saved()[0].checks[YESTERDAY]).toBe(true);
+    expect(JSON.parse(localStorage.getItem(SAMPLE_KEY)!).move).toHaveLength(11);
+    // A real tick made after the sample stays when the sample is cleared.
+    act(() => { $<HTMLInputElement>('[aria-label="Done today: Move for 20 min"]')!.click(); });
+    press(button("Clear sample"));
+    expect($(".ht-sample")).toBeNull();
+    expect(saved()[0].checks).toEqual({ [TODAY]: true });
+    expect(saved()[1].checks).toEqual({});
+    expect($('[role="status"]')!.textContent).toBe("Cleared the sample history.");
+    // Real check-ins exist now, so the sample is not offered again.
+    expect(button("Try with sample history")).toBeUndefined();
+  });
+});
+
+describe("sample history", () => {
+  it("is offered only with no check-ins, fills the same saved list with a labelled sample, and Clear sample takes only it out", () => {
+    press(button("Try with sample history"));
+    expect(button("Try with sample history")).toBeUndefined();
+    expect($(".ht-sample")!.textContent).toContain("Sample history — clear it any time");
+    expect(host.textContent).toContain("5-day streak");
+    // Stored the same way as real check-ins, never on today.
+    expect(Object.keys(saved()[0].checks)).toHaveLength(11);
+    expect(saved()[0].checks[TODAY]).toBeUndefined();
+    expect(saved()[0].checks[YESTERDAY]).toBe(true);
+    expect(JSON.parse(localStorage.getItem(SAMPLE_KEY)!).move).toHaveLength(11);
+    // A real tick made after the sample stays when the sample is cleared.
+    act(() => { $<HTMLInputElement>('[aria-label="Done today: Move for 20 min"]')!.click(); });
+    press(button("Clear sample"));
+    expect($(".ht-sample")).toBeNull();
+    expect(saved()[0].checks).toEqual({ [TODAY]: true });
+    expect(saved()[1].checks).toEqual({});
+    expect($('[role="status"]')!.textContent).toBe("Cleared the sample history.");
+    // Real check-ins exist now, so the sample is not offered again.
+    expect(button("Try with sample history")).toBeUndefined();
+  });
+});
+
 describe("last 14 days", () => {
   it("a Today tick after midnight, before the screen refreshes, records the new day, not the day the page rendered", () => {
     act(() => root.unmount());
