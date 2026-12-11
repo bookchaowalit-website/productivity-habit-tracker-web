@@ -3,8 +3,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { AppFoot, AppTop, ListButton, Pill, PlusIcon } from "@/components/app-shell";
 import {
-  NAME_MAX, WINDOW_DAYS, addHabit, completedOn, currentStreak, dayParts, daysBack, habitStore, hasHabitNamed, longDay, removeHabit,
-  renameHabit, restoreHabit, signalsIn, streakLabel, todayStore, toggleCheck, type Habit,
+  NAME_MAX, WINDOW_DAYS, addHabit, addSampleHistory, clearSampleHistory, completedOn, hasHistory, sampleStore, currentStreak, dayParts, daysBack, habitStore, hasHabitNamed, longDay, removeHabit,
+  renameHabit, restoreHabit, signalsIn, streakLabel, todayStore, toggleCheck, type Habit, type SampleMarks,
 } from "@/lib/habits";
 
 type View = "Today" | "History";
@@ -62,6 +62,7 @@ export default function Home() {
   // "" on the server and in the static build: anything that depends on the visitor's today renders after hydration.
   const today = useSyncExternalStore(todayStore.subscribe, todayStore.getSnapshot, todayStore.getServerSnapshot);
   const habits = useSyncExternalStore(habitStore.subscribe, habitStore.getSnapshot, habitStore.getServerSnapshot);
+  const sample = useSyncExternalStore(sampleStore.subscribe, sampleStore.getSnapshot, sampleStore.getServerSnapshot);
   const days = useMemo(() => (today ? daysBack(WINDOW_DAYS, today) : []), [today]);
   // Format each day once per window, shared by every habit card (not 14 × habits calls per render).
   const dayLabels = useMemo(() => days.map((key) => ({ key, ...dayParts(key), long: longDay(key) })), [days]);
@@ -169,6 +170,26 @@ export default function Home() {
     const items = [...(removedRef.current?.items ?? []), entry];
     setRemoved({ items, viaKeyboard });
     setAnnouncement(`${removedLabel(items)}. Undo is available for a few seconds.`);
+  }
+  // Sample history goes into the same saved list; the separate sample record lets Clear sample remove only its days.
+  function trySample() {
+    const day = todayStore.getSnapshot();
+    // Read and write inside one update, so a check-in another tab just saved is never mixed with the sample.
+    const added: { marks: SampleMarks | null } = { marks: null };
+    habitStore.update((current) => {
+      const result = addSampleHistory(current, day);
+      if (result.habits !== current) added.marks = result.marks;
+      return result.habits;
+    });
+    const { marks } = added;
+    if (marks) sampleStore.update(() => marks);
+    setAnnouncement(marks ? "Filled in a sample history for the last two weeks. Clear sample takes it out." : "You already have check-ins, so no sample was added.");
+  }
+  function clearSample() {
+    const marks = sampleStore.getSnapshot();
+    if (marks) habitStore.update((current) => clearSampleHistory(current, marks));
+    sampleStore.update(() => null);
+    setAnnouncement("Cleared the sample history.");
   }
   function closeRename(habit: Habit) {
     refocusRename.current = habit.id;
@@ -279,6 +300,18 @@ export default function Home() {
               {composing ? null : <button ref={newRef} type="button" className="as-button" onClick={() => setComposing(true)}><PlusIcon />New habit</button>}
             </div>
           </div>
+
+          {sample ? (
+            <div className="ht-sample" role="note">
+              <span><strong>Sample history</strong> — clear it any time</span>
+              <button type="button" className="as-plain" onClick={clearSample}>Clear sample</button>
+            </div>
+          ) : today && habits.length > 0 && !hasHistory(habits) ? (
+            <p className="ht-sample ht-sample-offer">
+              <span>New here? See what streaks and the 14-day view look like.</span>
+              <button type="button" className="as-plain" onClick={trySample}>Try with sample history</button>
+            </p>
+          ) : null}
 
           {composing ? (
             <form className="as-composer" onSubmit={add} aria-label="New habit">

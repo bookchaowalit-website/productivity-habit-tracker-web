@@ -177,3 +177,62 @@ export function dayParts(key: string): { weekday: string; day: number } {
 export function streakLabel(days: number): string {
   return days === 0 ? "No streak yet" : `${days}-day streak`;
 }
+
+/**
+ * Sample history for a first look: kept in the same habit list as real check-ins, while SAMPLE_KEY remembers exactly
+ * which days it added, so Clear sample takes back only those. Offered only while no habit has a single check-in.
+ */
+export const SAMPLE_KEY = "habit-tracker-sample-v1";
+export type SampleMarks = Record<string, string[]>;
+// One row per lane (repeating), oldest day first, ending yesterday: today stays the visitor's own to tick.
+const SAMPLE_PATTERNS = ["1101111011111", "1010110110111", "0110011101101"];
+
+export function hasHistory(habits: Habit[]): boolean {
+  return habits.some((habit) => Object.keys(habit.checks).length > 0);
+}
+
+/** Ticks the sample days on every lane and returns the days it added; a list with real check-ins is left alone. */
+export function addSampleHistory(habits: Habit[], today: string): { habits: Habit[]; marks: SampleMarks } {
+  if (hasHistory(habits)) return { habits, marks: {} };
+  const window = daysBack(SAMPLE_PATTERNS[0].length + 1, today).slice(0, -1);
+  const marks: SampleMarks = {};
+  const next = habits.map((habit, index) => {
+    const pattern = SAMPLE_PATTERNS[index % SAMPLE_PATTERNS.length];
+    const days = window.filter((_, day) => pattern[day] === "1");
+    marks[habit.id] = days;
+    return { ...habit, checks: Object.fromEntries(days.map((day) => [day, true])) };
+  });
+  return { habits: next, marks };
+}
+
+/** Removes only the sample days; check-ins made since (today's ticks, new habits) stay. */
+export function clearSampleHistory(habits: Habit[], marks: SampleMarks): Habit[] {
+  return habits.map((habit) => {
+    const days = marks[habit.id];
+    if (!days?.length) return habit;
+    const checks = { ...habit.checks };
+    for (const day of days) delete checks[day];
+    return { ...habit, checks };
+  });
+}
+
+export function parseSample(raw: string | null): SampleMarks | null {
+  if (!raw) return null;
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+    const marks: SampleMarks = {};
+    for (const [id, days] of Object.entries(value)) if (Array.isArray(days)) marks[id] = days.filter((day): day is string => typeof day === "string" && KEY.test(day));
+    return marks;
+  } catch {
+    return null;
+  }
+}
+
+export const sampleStore = createLocalStore<SampleMarks | null>({
+  key: SAMPLE_KEY,
+  fallback: null,
+  parse: parseSample,
+  serialize: (marks) => JSON.stringify(marks),
+  getStorage: browserStorage,
+});

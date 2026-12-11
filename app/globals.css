@@ -2,3 +2,10 @@
 @import "./app-shell.css";
 
 html, body { margin: 0; background: var(--as-bg); }
+
+/* Sample history: the offer (only with no check-ins at all) and the banner while sample days are in the list. */
+.ht-sample { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin: 0 0 16px; padding: 6px 6px 6px 16px; border: 1px solid var(--as-line); border-radius: 14px; background: var(--as-surface); color: var(--as-muted); font-size: 15px; line-height: 1.4; }
+.ht-sample strong { color: var(--as-fg); font-weight: 600; }
+.ht-sample:not(.ht-sample-offer) { border-color: var(--as-amber); background: var(--as-amber-bg); color: var(--as-amber); }
+.ht-sample:not(.ht-sample-offer) strong { color: inherit; }
+.ht-sample span { min-width: 0; overflow-wrap: anywhere; }
