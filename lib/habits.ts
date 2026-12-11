@@ -174,6 +174,20 @@ export function dayParts(key: string): { weekday: string; day: number } {
   return { weekday: date.toLocaleDateString("en-GB", { weekday: "short" }), day: date.getDate() };
 }
 
+/**
+ * How deep a checked day sits in its run, for the graded tint in the 14-day grid: 1 for the first day of a run, up to
+ * `cap` for the fourth day in a row and after. 0 when the day is not checked.
+ */
+export function runDepth(checks: Record<string, boolean>, day: string, cap = 4): number {
+  let depth = 0;
+  let cursor = day;
+  while (checks[cursor] && depth < cap) {
+    depth += 1;
+    cursor = shift(cursor, -1);
+  }
+  return depth;
+}
+
 export function streakLabel(days: number): string {
   return days === 0 ? "No streak yet" : `${days}-day streak`;
 }

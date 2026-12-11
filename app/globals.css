@@ -9,3 +9,55 @@ html, body { margin: 0; background: var(--as-bg); }
 .ht-sample:not(.ht-sample-offer) { border-color: var(--as-amber); background: var(--as-amber-bg); color: var(--as-amber); }
 .ht-sample:not(.ht-sample-offer) strong { color: inherit; }
 .ht-sample span { min-width: 0; overflow-wrap: anywhere; }
+
+/*
+ * Habits identity (2026-12-11): a fresh mint ground, a teal accent, streak days in a graded tint and the streak as a chip.
+ * Only App shell tokens are re-set here, so app-shell.css stays a clean copy of the shared shell.
+ * Contrast, light: --as-fg 15.5:1 on --as-bg / 16.8:1 on --as-surface; --as-muted 6.0:1 / 6.5:1 (5.3:1 on --as-selected);
+ * --as-accent 5.9:1 / 6.4:1; white on --as-button 5.7:1; --as-field-line 3.4:1 / 3.6:1; focus ring 5.3:1 on the page.
+ * Dark: --as-fg 16.1:1 / 14.3:1; --as-muted 7.8:1 / 7.0:1 (5.7:1 on --as-selected); --as-accent 10.3:1 / 9.2:1;
+ * white on --as-button 5.3:1; --as-field-line 4.7:1 / 4.2:1; focus ring 10.3:1.
+ */
+:root {
+  --as-bg: #f2f7f4; --as-surface: #ffffff; --as-fg: #13201b; --as-muted: #52615a; --as-line: #d5e2dc; --as-field-line: #7a8a83;
+  --as-hover: rgb(11 116 98 / 6%); --as-selected: #dfebe5; --as-accent: #0a6b5b; --as-button: #0b7462; --as-button-hover: #095e50; --as-focus: #0b7462;
+  --as-grey: #43514b; --as-grey-bg: #e3ece8;
+  --as-shadow: 0 1px 2px rgb(10 50 40 / 5%), 0 8px 24px rgb(10 50 40 / 6%);
+  /* Checked days darken with each day in a row: 1, 2, 3, 4+ (text on each tint 10.5 / 9.8 / 5.3 / 7.6:1). */
+  --ht-run-1: #d4f0e6; --ht-run-1-fg: #0b3a30;
+  --ht-run-2: #a6dfcb; --ht-run-2-fg: #082e26;
+  --ht-run-3: #0f7a64; --ht-run-3-fg: #ffffff;
+  --ht-run-4: #0b5f50; --ht-run-4-fg: #ffffff;
+  --ht-run-edge: #0b7462;
+  --ht-streak-bg: #d4f0e6; --ht-streak-fg: #0a5a4c;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --as-bg: #0d1311; --as-surface: #16201c; --as-fg: #e6f0eb; --as-muted: #9baba3; --as-line: #2b3833; --as-field-line: #73837c;
+    --as-hover: rgb(95 212 180 / 7%); --as-selected: #23302b; --as-accent: #5fd4b4; --as-button: #0d7a66; --as-button-hover: #10917a; --as-focus: #5fd4b4;
+    --as-grey: #c6d3cc; --as-grey-bg: #23302b;
+    --ht-run-1: #143a30; --ht-run-1-fg: #d3f5e9;
+    --ht-run-2: #1a5546; --ht-run-2-fg: #e8fbf4;
+    --ht-run-3: #3cb894; --ht-run-3-fg: #04211a;
+    --ht-run-4: #7fe3c4; --ht-run-4-fg: #04211a;
+    --ht-run-edge: #3cb894;
+    --ht-streak-bg: #143a30; --ht-streak-fg: #8eeacd;
+  }
+}
+/* Heading rhythm: a bolder, rounder title than the shell, habit names one step lighter. */
+.as-head h1 { font-weight: 800; letter-spacing: -.03em; }
+.as-goal-head h2 { font-weight: 650; }
+/* Signature: graded streak days. Every checked day keeps the 3:1 teal edge and the tick; the fill deepens with the run. */
+.as-day[aria-pressed="true"] { border-color: var(--ht-run-edge); }
+.as-day[aria-pressed="true"] span { color: inherit; }
+.as-day[data-run="1"] { background: var(--ht-run-1); color: var(--ht-run-1-fg); }
+.as-day[data-run="2"] { background: var(--ht-run-2); color: var(--ht-run-2-fg); }
+.as-day[data-run="3"] { background: var(--ht-run-3); color: var(--ht-run-3-fg); }
+.as-day[data-run="4"] { background: var(--ht-run-4); color: var(--ht-run-4-fg); }
+/* A running streak reads first in its row: a teal chip (6.8:1 light, 8.8:1 dark); "No streak yet" stays quiet text. */
+.ht-streak[data-on="true"] { display: inline-flex; align-items: center; min-height: 22px; padding: 0 8px; border-radius: 980px; background: var(--ht-streak-bg); color: var(--ht-streak-fg); font-weight: 700; font-variant-numeric: tabular-nums; }
+@media (forced-colors: active) {
+  .ht-streak[data-on="true"] { border: 1px solid CanvasText; }
+  /* The graded fills are dropped in forced colors: checked days fall back to the shell's Highlight fill. */
+  .as-day[data-run] { background: Highlight; color: HighlightText; }
+}
