@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NAME_MAX, SEED_HABITS, addHabit, addSampleHistory, clearSampleHistory, completedOn, hasHistory, parseSample, currentStreak, dateKey, dayParts, daysBack, hasHabitNamed, longDay, parseHabits, removeHabit, renameHabit, restoreHabit, uniqueName, signalsIn, streakLabel, toggleCheck, type Habit } from "@/lib/habits";
+import { NAME_MAX, SEED_HABITS, addHabit, addSampleHistory, clearSampleHistory, completedOn, hasHistory, parseSample, currentStreak, dateKey, dayParts, daysBack, hasHabitNamed, longDay, parseHabits, removeHabit, renameHabit, restoreHabit, runDepth, uniqueName, signalsIn, streakLabel, toggleCheck, type Habit } from "@/lib/habits";
 
 describe("dates", () => {
   it("formats the local calendar day", () => {
@@ -13,6 +13,19 @@ describe("dates", () => {
 
   it("handles a leap day", () => {
     expect(daysBack(2, "2028-03-01")).toEqual(["2028-02-29", "2028-03-01"]);
+  });
+});
+
+describe("runDepth", () => {
+  it("counts the days in a row up to the cap, and 0 for an unchecked day", () => {
+    const checks = { "2026-10-18": true, "2026-10-19": true, "2026-10-20": true, "2026-10-21": true, "2026-10-22": true, "2026-10-24": true };
+    expect(runDepth(checks, "2026-10-18")).toBe(1);
+    expect(runDepth(checks, "2026-10-19")).toBe(2);
+    expect(runDepth(checks, "2026-10-21")).toBe(4);
+    expect(runDepth(checks, "2026-10-22")).toBe(4);
+    expect(runDepth(checks, "2026-10-23")).toBe(0);
+    expect(runDepth(checks, "2026-10-24")).toBe(1);
+    expect(runDepth(checks, "2026-10-22", 2)).toBe(2);
   });
 });
 

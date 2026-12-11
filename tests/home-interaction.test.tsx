@@ -125,11 +125,15 @@ describe("last 14 days", () => {
     press(yesterday);
     expect(yesterday.getAttribute("aria-pressed")).toBe("true");
     expect(saved()[0].checks[YESTERDAY]).toBe(true);
+    expect(yesterday.getAttribute("data-run")).toBe("1");
+    expect(move.querySelector(".ht-streak")!.getAttribute("data-on")).toBe("true");
     expect(move.textContent).toContain("1-day streak · 1 of 14 days");
     expect(host.textContent).toContain("1 check-in across 3 habits");
     press(yesterday);
     expect(host.textContent).toContain("0 check-ins across 3 habits");
     expect(move.textContent).toContain("No streak yet");
+    expect(yesterday.hasAttribute("data-run")).toBe(false);
+    expect(move.querySelector(".ht-streak")!.hasAttribute("data-on")).toBe(false);
   });
 });
 

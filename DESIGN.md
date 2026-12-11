@@ -6,6 +6,23 @@ card; Last 14 days gives each habit a card with a grid of tappable days (two wee
 wrapping at 44px on the narrowest phones). Removing a habit is undoable. Anything that depends
 on the visitor's today renders after hydration. The earlier "patchbay" theme below is kept for history.
 
+## Identity (2026-12-11)
+
+Own tokens on top of the shell, set at the end of `app/globals.css` (`app/app-shell.css` stays a
+clean copy of the shared shell). The feel is fresh and encouraging.
+
+- **Palette.** Mint-tinted ground `#f2f7f4`, white cards, deep green-black text `#13201b`, teal
+  accent `#0a6b5b` for links and `#0b7462` for the filled button, focus ring and progress. Dark mode:
+  `#0d1311` ground, `#16201c` cards, bright teal `#5fd4b4` for links and focus.
+- **Headings.** The view title is 800 weight with tight tracking; habit names in the 14-day view 650.
+- **Signature: graded streak days.** In the 14-day grid a checked day's fill deepens with each day
+  in a row (`data-run` 1, 2, 3, 4+; `runDepth` in `lib/habits.ts`). Every checked day keeps a teal
+  3:1 edge and the tick, so state never rests on colour alone; forced colors fall back to Highlight.
+- **Streak weight.** A running streak ("6-day streak") is a teal chip in both views; "No streak
+  yet" stays quiet muted text.
+- **Floor.** All text pairs 4.5:1 or more in light and dark, including the text on each graded
+  tint (ratios in `globals.css`); input edges 3:1; 3px focus ring 5.3:1 (light) / 10.3:1 (dark).
+
 ---
 
 ---

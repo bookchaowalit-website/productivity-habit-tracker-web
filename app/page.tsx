@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { AppFoot, AppTop, ListButton, Pill, PlusIcon } from "@/components/app-shell";
 import {
   NAME_MAX, WINDOW_DAYS, addHabit, addSampleHistory, clearSampleHistory, completedOn, hasHistory, sampleStore, currentStreak, dayParts, daysBack, habitStore, hasHabitNamed, longDay, removeHabit,
-  renameHabit, restoreHabit, signalsIn, streakLabel, todayStore, toggleCheck, type Habit, type SampleMarks,
+  renameHabit, restoreHabit, runDepth, signalsIn, streakLabel, todayStore, toggleCheck, type Habit, type SampleMarks,
 } from "@/lib/habits";
 
 type View = "Today" | "History";
@@ -52,6 +52,11 @@ function RenameForm({ habit, draft, problem, focusOnMount, onDraft, onSave, onCa
       <span id={hintId} className="as-hint as-rename-hint">{problem ?? "Check-ins stay with the habit."}</span>
     </form>
   );
+}
+
+/** The streak in words; a running streak gets the accent chip so it reads first in the row. */
+function StreakLabel({ days }: { days: number }) {
+  return <span className="ht-streak" data-on={days > 0 ? "true" : undefined}>{streakLabel(days)}</span>;
 }
 
 const XIcon = () => (
@@ -368,7 +373,7 @@ export default function Home() {
                         <>
                           <div>
                             <h3>{habit.name}</h3>
-                            <p>{today ? streakLabel(currentStreak(habit.checks, today)) : "Streak loads in a moment"}</p>
+                            <p>{today ? <StreakLabel days={currentStreak(habit.checks, today)} /> : "Streak loads in a moment"}</p>
                           </div>
                           {habitActions(habit)}
                         </>
@@ -392,7 +397,7 @@ export default function Home() {
                       <>
                         <div>
                           <h2 id={`habit-${habit.id}`}>{habit.name}</h2>
-                          <p>{today ? `${streakLabel(currentStreak(habit.checks, today))} · ${days.filter((day) => habit.checks[day]).length} of ${WINDOW_DAYS} days` : "Streak loads in a moment"}</p>
+                          <p>{today ? <><StreakLabel days={currentStreak(habit.checks, today)} />{` · ${days.filter((day) => habit.checks[day]).length} of ${WINDOW_DAYS} days`}</> : "Streak loads in a moment"}</p>
                         </div>
                         <div className="as-goal-actions">{habitActions(habit)}</div>
                       </>
@@ -403,7 +408,7 @@ export default function Home() {
                       const done = Boolean(habit.checks[day]);
                       return (
                         <li key={day}>
-                          <button type="button" className="as-day" aria-pressed={done} aria-label={`${habit.name}, ${long}${day === today ? ", today" : ""}`} data-today={day === today ? "true" : undefined} aria-current={day === today ? "date" : undefined} onClick={() => setDone(habit, day, !done)}>
+                          <button type="button" className="as-day" aria-pressed={done} aria-label={`${habit.name}, ${long}${day === today ? ", today" : ""}`} data-today={day === today ? "true" : undefined} data-run={done ? runDepth(habit.checks, day) : undefined} aria-current={day === today ? "date" : undefined} onClick={() => setDone(habit, day, !done)}>
                             <span>{day === today ? "Today" : weekday}</span>
                             <strong>{date}</strong>
                           </button>
