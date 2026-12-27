@@ -59,7 +59,12 @@ describe("createLocalStore", () => {
       },
     };
     const s = store(broken);
-    s.update((value) => [...value, 9]);
+    // The caller is told the change was not saved, so the page can say so.
+    expect(s.update((value) => [...value, 9])).toBe(false);
     expect(s.getSnapshot()).toEqual([0, 9]);
+  });
+
+  it("says a change was saved when storage takes it", () => {
+    expect(store(fakeStorage()).update((value) => [...value, 1])).toBe(true);
   });
 });

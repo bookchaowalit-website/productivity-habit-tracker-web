@@ -325,3 +325,7 @@ html { scroll-padding-top: 64px; scroll-padding-bottom: calc(16px + var(--as-toa
 .as-progress-pending .as-progress-text strong { color: var(--as-muted); }
 /* A long unbroken name inside a hint ("You already track “WWWW…”.") wraps instead of widening the page. */
 .as-hint { min-width: 0; overflow-wrap: anywhere; }
+.as-notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 16px; padding: 8px 8px 8px 16px; border: 1px solid var(--as-amber); border-radius: 14px; background: var(--as-amber-bg); color: var(--as-fg); font-size: 15px; }
+.as-notice p { margin: 0; overflow-wrap: anywhere; }
+/* --as-accent on the amber tint is 4.43:1 in dark mode (3.7:1 on hover); --as-fg keeps 4.5:1+ in both states. */
+.as-notice .as-plain { flex: none; color: var(--as-fg); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }

@@ -29,16 +29,20 @@ export function createLocalStore<T>(options: {
     return current;
   }
 
-  function update(change: (value: T) => T) {
+  /** Applies the change; returns false when the browser would not save it (the value then lasts for the visit only). */
+  function update(change: (value: T) => T): boolean {
     current = change(getSnapshot());
+    let saved = true;
     try {
       const raw = serialize(current);
       getStorage()?.setItem(key, raw);
       lastRaw = raw;
     } catch {
-      // Storage is full or blocked: keep the value in memory.
+      // Storage is full or blocked: keep the value in memory, and tell the caller.
+      saved = false;
     }
     for (const listener of listeners) listener();
+    return saved;
   }
 
   function subscribe(listener: () => void) {
