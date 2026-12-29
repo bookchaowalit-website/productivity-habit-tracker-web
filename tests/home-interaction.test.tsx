@@ -125,6 +125,42 @@ describe("sample history", () => {
   });
 });
 
+describe("Clear sample never removes a check-in the person made", () => {
+  it("adds no sample, and keeps no record of one, when another tab saves a check-in while it is being added", () => {
+    const real = SEED_HABITS.map((habit, index) => (index === 0 ? { ...habit, checks: { [YESTERDAY]: true } } : habit));
+    const write = Storage.prototype.setItem;
+    let otherTab = true;
+    const spy = vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
+      write.call(localStorage, key, value);
+      if (key !== SAMPLE_KEY || !otherTab) return;
+      otherTab = false;
+      write.call(localStorage, STORAGE_KEY, JSON.stringify(real));
+    });
+    press(button("Try with sample history"));
+    spy.mockRestore();
+    expect(button("Clear sample")).toBeUndefined();
+    expect(saved()[0].checks).toEqual({ [YESTERDAY]: true });
+  });
+
+  it("keeps a day ticked again after a clear that could not be saved", () => {
+    press(button("Try with sample history"));
+    const write = Storage.prototype.setItem;
+    const spy = vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
+      if (key === STORAGE_KEY) throw new DOMException("full", "QuotaExceededError");
+      write.call(localStorage, key, value);
+    });
+    press(button("Clear sample"));
+    spy.mockRestore();
+    // The sample's ticks are off the screen, so yesterday is the person's to tick.
+    press(button("Last 14 days"));
+    const yesterday = () => [...host.querySelectorAll<HTMLButtonElement>('[aria-label^="Move for 20 min, "]')].at(-2)!;
+    expect(yesterday().getAttribute("aria-pressed")).toBe("false");
+    press(yesterday());
+    press(button("Clear sample"));
+    expect(saved()[0].checks).toEqual({ [YESTERDAY]: true });
+  });
+});
+
 describe("last 14 days", () => {
   it("a Today tick after midnight, before the screen refreshes, records the new day, not the day the page rendered", () => {
     act(() => root.unmount());

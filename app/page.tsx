@@ -169,6 +169,9 @@ export default function Home() {
   // `done` is the state the person chose from what the screen showed, so a tick another tab already saved is kept, not
   // flipped back off; the announcement reads what was actually saved.
   function setDone(habit: Habit, day: string, done: boolean) {
+    // A day the person touches is theirs from now on: Clear sample must not take it, even after a clear that failed.
+    const marks = sampleStore.getSnapshot();
+    if (marks?.[habit.id]?.includes(day)) sampleStore.update(() => ({ ...marks, [habit.id]: marks[habit.id].filter((key) => key !== day) }));
     let saved: boolean | null = null;
     save((current) => {
       const latest = current.find((entry) => entry.id === habit.id);
@@ -203,13 +206,20 @@ export default function Home() {
     // The sample is two saved entries, and storage can fill up between them. The marks go first, so sample ticks are
     // never saved without the record Clear sample needs; if either write fails, both are taken back.
     let added = sampleStore.update(() => planned.marks);
+    // The marks end up naming only what was really added: nothing when another tab saved a check-in in between.
+    let marks = planned.marks;
     if (added) {
-      added = habitStore.update((current) => addSampleHistory(current, day).habits);
-      if (!added) habitStore.update((current) => clearSampleHistory(current, planned.marks));
+      added = habitStore.update((current) => {
+        const applied = addSampleHistory(current, day);
+        marks = applied.marks;
+        return applied.habits;
+      });
+      if (!added) habitStore.update((current) => clearSampleHistory(current, marks));
     }
-    if (!added) sampleStore.update(() => null);
+    const kept = added && Object.keys(marks).length > 0;
+    sampleStore.update(() => (kept ? marks : null));
     setNotice(added ? "" : SAMPLE_FAILED);
-    setAnnouncement(added ? "Filled in a sample history for the last two weeks. Clear sample takes it out." : "");
+    setAnnouncement(!added ? "" : kept ? "Filled in a sample history for the last two weeks. Clear sample takes it out." : "You already have check-ins, so no sample was added.");
   }
   function clearSample() {
     const marks = sampleStore.getSnapshot();
