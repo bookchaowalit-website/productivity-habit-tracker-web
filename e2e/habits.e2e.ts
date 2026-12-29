@@ -40,28 +40,47 @@ test("sample history shows streaks and the 14-day grid, and Clear sample takes o
   await expect(page.getByText("3-day streak")).toBeVisible();
   await page.getByRole("button", { name: /^Last 14 days/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Last 14 days");
+  // A past day the sample left open: ticking it joins the runs on both sides.
+  const past = page.getByRole("button", { name: /Move for 20 min, Thursday,? 5 March$/ });
+  await expect(past).toHaveAttribute("aria-pressed", "false");
+  await past.click();
+  await expect(past).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("10-day streak")).toBeVisible();
   const day = page.getByRole("button", { name: /Move for 20 min, Wednesday,? 11 March, today/ });
   await expect(day).toHaveAttribute("aria-pressed", "false");
   await day.click();
   await expect(day).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByText("6-day streak")).toBeVisible();
+  await expect(page.getByText("11-day streak")).toBeVisible();
   await page.reload();
   await ready(page);
   await page.getByRole("button", { name: /^Last 14 days/ }).click();
   await expect(
     page.getByRole("button", { name: /Move for 20 min, Wednesday,? 11 March, today/ }),
   ).toHaveAttribute("aria-pressed", "true");
+  await expect(past).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Clear sample" }).click();
-  await expect(page.getByText("6-day streak")).toHaveCount(0);
+  await expect(page.getByText("11-day streak")).toHaveCount(0);
   await expect(page.getByText("1-day streak")).toBeVisible(); // today's own tick stays
+  await expect(past).toHaveAttribute("aria-pressed", "true"); // and so does the past day's
 });
+
+/** Reaches a control the way a keyboard user does: Tab until it has focus. */
+async function tabTo(page: import("@playwright/test").Page, control: import("@playwright/test").Locator) {
+  for (let presses = 0; presses < 60; presses += 1) {
+    if (await control.evaluate((element) => element === document.activeElement)) return;
+    await page.keyboard.press("Tab");
+  }
+  await expect(control).toBeFocused();
+}
 
 test("keyboard only: add, a repeated name is refused, rename keeps check-ins, Escape cancels", async ({
   page,
 }) => {
   await open(page);
-  await habit(page, "Move for 20 min").check({ force: true });
-  await page.getByRole("button", { name: "New habit" }).focus();
+  await tabTo(page, habit(page, "Move for 20 min"));
+  await page.keyboard.press("Space");
+  await expect(habit(page, "Move for 20 min")).toBeChecked();
+  await tabTo(page, page.getByRole("button", { name: "New habit" }));
   await page.keyboard.press("Enter");
   await expect(page.getByLabel("Habit", { exact: true })).toBeFocused();
   await page.keyboard.type("move for 20 MIN");
@@ -71,13 +90,16 @@ test("keyboard only: add, a repeated name is refused, rename keeps check-ins, Es
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Drink water" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Rename Move for 20 min" }).click();
+  const rename = page.getByRole("button", { name: "Rename Move for 20 min" });
+  await tabTo(page, rename);
+  await page.keyboard.press("Enter");
   const field = page.getByLabel("New name for Move for 20 min");
   await expect(field).toBeFocused();
   await field.fill("Walk");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("heading", { name: "Move for 20 min" })).toBeVisible();
-  await page.getByRole("button", { name: "Rename Move for 20 min" }).click();
+  await expect(rename).toBeFocused();
+  await page.keyboard.press("Enter");
   await page.getByLabel("New name for Move for 20 min").fill("Drink water");
   await expect(page.getByText("You already track “Drink water”.")).toBeVisible();
   await page.getByLabel("New name for Move for 20 min").fill("Walk");

@@ -171,7 +171,8 @@ export default function Home() {
   function setDone(habit: Habit, day: string, done: boolean) {
     // A day the person touches is theirs from now on: Clear sample must not take it, even after a clear that failed.
     const marks = sampleStore.getSnapshot();
-    if (marks?.[habit.id]?.includes(day)) sampleStore.update(() => ({ ...marks, [habit.id]: marks[habit.id].filter((key) => key !== day) }));
+    // Written even when the day is already off the list: an earlier write may have been refused, leaving it saved.
+    if (marks?.[habit.id]) sampleStore.update(() => ({ ...marks, [habit.id]: marks[habit.id].filter((key) => key !== day) }));
     let saved: boolean | null = null;
     save((current) => {
       const latest = current.find((entry) => entry.id === habit.id);
@@ -205,19 +206,26 @@ export default function Home() {
     }
     // The sample is two saved entries, and storage can fill up between them. The marks go first, so sample ticks are
     // never saved without the record Clear sample needs; if either write fails, both are taken back.
+    const previousMarks = sampleStore.getSnapshot();
     let added = sampleStore.update(() => planned.marks);
     // The marks end up naming only what was really added: nothing when another tab saved a check-in in between.
     let marks = planned.marks;
     if (added) {
+      let before: Habit[] = [];
+      let tried: Habit[] = [];
       added = habitStore.update((current) => {
         const applied = addSampleHistory(current, day);
         marks = applied.marks;
-        return applied.habits;
+        before = current;
+        tried = applied.habits;
+        return tried;
       });
-      if (!added) habitStore.update((current) => clearSampleHistory(current, marks));
+      // Take back only this tab's unsaved list: one another tab saved in the meantime holds no sample of ours.
+      if (!added) habitStore.update((current) => (current === tried ? before : current));
     }
     const kept = added && Object.keys(marks).length > 0;
-    sampleStore.update(() => (kept ? marks : null));
+    // Nothing added: put the record back as it was, so another tab's sample keeps its Clear sample.
+    sampleStore.update(() => (kept ? marks : previousMarks));
     setNotice(added ? "" : SAMPLE_FAILED);
     setAnnouncement(!added ? "" : kept ? "Filled in a sample history for the last two weeks. Clear sample takes it out." : "You already have check-ins, so no sample was added.");
   }

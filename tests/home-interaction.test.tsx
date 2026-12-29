@@ -159,6 +159,57 @@ describe("Clear sample never removes a check-in the person made", () => {
     press(button("Clear sample"));
     expect(saved()[0].checks).toEqual({ [YESTERDAY]: true });
   });
+
+  it("keeps a day ticked again after its untick could not be taken off the sample record", () => {
+    press(button("Try with sample history"));
+    press(button("Last 14 days"));
+    const yesterday = () => [...host.querySelectorAll<HTMLButtonElement>('[aria-label^="Move for 20 min, "]')].at(-2)!;
+    const write = Storage.prototype.setItem;
+    const spy = vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
+      if (key === SAMPLE_KEY) throw new DOMException("full", "QuotaExceededError");
+      write.call(localStorage, key, value);
+    });
+    press(yesterday());
+    spy.mockRestore();
+    press(yesterday());
+    expect(JSON.parse(localStorage.getItem(SAMPLE_KEY)!).move).not.toContain(YESTERDAY);
+    press(button("Clear sample"));
+    expect(saved()[0].checks).toEqual({ [YESTERDAY]: true });
+  });
+
+  it("leaves another tab's check-in alone when it is saved between a refused sample write and taking it back", () => {
+    const real = SEED_HABITS.map((habit, index) => (index === 0 ? { ...habit, checks: { [YESTERDAY]: true } } : habit));
+    const write = Storage.prototype.setItem;
+    let otherTab = true;
+    const spy = vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
+      if (key !== STORAGE_KEY || !otherTab) return write.call(localStorage, key, value);
+      otherTab = false;
+      write.call(localStorage, STORAGE_KEY, JSON.stringify(real));
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    press(button("Try with sample history"));
+    spy.mockRestore();
+    expect(saved()[0].checks).toEqual({ [YESTERDAY]: true });
+  });
+
+  it("keeps another tab's sample record when that tab adds its sample first", () => {
+    const theirs = JSON.stringify({ move: [YESTERDAY] });
+    const real = SEED_HABITS.map((habit, index) => (index === 0 ? { ...habit, checks: { [YESTERDAY]: true } } : habit));
+    const read = Storage.prototype.getItem;
+    let otherTab = true;
+    // The other tab finishes just before this one reads the record it is about to replace.
+    const spy = vi.spyOn(localStorage, "getItem").mockImplementation((key) => {
+      if (key === SAMPLE_KEY && otherTab) {
+        otherTab = false;
+        localStorage.setItem(SAMPLE_KEY, theirs);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(real));
+      }
+      return read.call(localStorage, key);
+    });
+    press(button("Try with sample history"));
+    spy.mockRestore();
+    expect(localStorage.getItem(SAMPLE_KEY)).toBe(theirs);
+  });
 });
 
 describe("last 14 days", () => {
