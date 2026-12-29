@@ -4,13 +4,14 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { AppFoot, AppTop, ListButton, Pill, PlusIcon } from "@/components/app-shell";
 import {
   NAME_MAX, WINDOW_DAYS, addHabit, addSampleHistory, clearSampleHistory, completedOn, hasHistory, sampleStore, currentStreak, dayParts, daysBack, habitStore, hasHabitNamed, longDay, removeHabit,
-  renameHabit, restoreHabit, runDepth, signalsIn, streakLabel, todayStore, toggleCheck, type Habit, type SampleMarks,
+  renameHabit, restoreHabit, runDepth, signalsIn, streakLabel, todayStore, toggleCheck, type Habit,
 } from "@/lib/habits";
 
 type View = "Today" | "History";
 type RemovedEntry = { habit: Habit; beforeId: string | null; afterId: string | null; index: number };
 type RemovedBatch = { items: RemovedEntry[]; viaKeyboard: boolean };
 const SAVE_FAILED = "Could not save: this browser’s storage is full or blocked. Your change shows now but will be lost when you close this page. Free some space, then change something again.";
+const SAMPLE_FAILED = "Could not add the sample: this browser’s storage is full or blocked. Nothing was added.";
 const removedLabel = (items: RemovedEntry[]) => (items.length === 1 ? `Removed “${items[0].habit.name}”` : `Removed ${items.length} habits`);
 
 // randomUUID only exists in secure contexts (HTTPS/localhost) and newer browsers.
@@ -92,7 +93,7 @@ export default function Home() {
   const nameRef = useRef<HTMLInputElement>(null);
   const newRef = useRef<HTMLButtonElement>(null);
   const undoRef = useRef<HTMLButtonElement>(null);
-  const toastRef = useRef<HTMLDivElement>(null);
+  const dockRef = useRef<HTMLDivElement>(null);
   const wasComposing = useRef(false);
 
   const doneToday = today ? completedOn(habits, today) : 0;
@@ -116,24 +117,31 @@ export default function Home() {
     const timer = window.setTimeout(() => { removedRef.current = null; setRemovedState(null); }, 6000);
     return () => window.clearTimeout(timer);
   }, [removed, toastFocused]);
-  // While the toast shows, reserve its height (plus its 24px offset and a gap) at the bottom of the page and in
-  // scroll-padding, so a control focused behind it (Shift+Tab from Undo) scrolls clear instead of staying hidden.
-  const toastShown = removed !== null;
+  // The save warning and the Undo toast are docked at the bottom of the screen, so they are seen wherever the page is
+  // scrolled to. While the dock shows, reserve its height (plus its 24px offset and a gap) at the bottom of the page and
+  // in scroll-padding, so a control behind it scrolls clear instead of staying hidden.
+  const dockShown = removed !== null || notice !== "";
   useLayoutEffect(() => {
-    const toast = toastRef.current;
-    if (!toastShown || !toast) return;
+    const dock = dockRef.current;
+    if (!dockShown || !dock) return;
     const rootStyle = document.documentElement.style;
-    const reserve = () => rootStyle.setProperty("--as-toast-space", `${toast.offsetHeight + 32}px`);
+    const reserve = () => rootStyle.setProperty("--as-toast-space", `${dock.offsetHeight + 32}px`);
     reserve();
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(reserve) : null;
-    observer?.observe(toast);
+    observer?.observe(dock);
     return () => { observer?.disconnect(); rootStyle.removeProperty("--as-toast-space"); };
-  }, [toastShown]);
+  }, [dockShown]);
+  // A warning that has just appeared must not lie over the control that was just used.
+  useEffect(() => {
+    const used = document.activeElement;
+    if (notice && used instanceof HTMLElement && used !== document.body && !dockRef.current?.contains(used)) used.scrollIntoView?.({ block: "nearest" });
+  }, [notice]);
 
   // Every change to the habits goes through here, so a full or blocked storage is said, never silent.
   function save(change: (current: Habit[]) => Habit[]) {
     const saved = habitStore.update(change);
     setNotice(saved ? "" : SAVE_FAILED);
+    return saved;
   }
   function closeComposer() {
     setComposing(false);
@@ -187,20 +195,26 @@ export default function Home() {
   // Sample history goes into the same saved list; the separate sample record lets Clear sample remove only its days.
   function trySample() {
     const day = todayStore.getSnapshot();
-    // Read and write inside one update, so a check-in another tab just saved is never mixed with the sample.
-    const added: { marks: SampleMarks | null } = { marks: null };
-    save((current) => {
-      const result = addSampleHistory(current, day);
-      if (result.habits !== current) added.marks = result.marks;
-      return result.habits;
-    });
-    const { marks } = added;
-    if (marks) sampleStore.update(() => marks);
-    setAnnouncement(marks ? "Filled in a sample history for the last two weeks. Clear sample takes it out." : "You already have check-ins, so no sample was added.");
+    const planned = addSampleHistory(habitStore.getSnapshot(), day);
+    if (!Object.keys(planned.marks).length) {
+      setAnnouncement("You already have check-ins, so no sample was added.");
+      return;
+    }
+    // The sample is two saved entries, and storage can fill up between them. The marks go first, so sample ticks are
+    // never saved without the record Clear sample needs; if either write fails, both are taken back.
+    let added = sampleStore.update(() => planned.marks);
+    if (added) {
+      added = habitStore.update((current) => addSampleHistory(current, day).habits);
+      if (!added) habitStore.update((current) => clearSampleHistory(current, planned.marks));
+    }
+    if (!added) sampleStore.update(() => null);
+    setNotice(added ? "" : SAMPLE_FAILED);
+    setAnnouncement(added ? "Filled in a sample history for the last two weeks. Clear sample takes it out." : "");
   }
   function clearSample() {
     const marks = sampleStore.getSnapshot();
-    if (marks) save((current) => clearSampleHistory(current, marks));
+    // The marks stay until the cleared list is really saved, so Clear sample is still there to press again.
+    if (marks && !save((current) => clearSampleHistory(current, marks))) return;
     sampleStore.update(() => null);
     setAnnouncement("Cleared the sample history.");
   }
@@ -313,13 +327,6 @@ export default function Home() {
               {composing ? null : <button ref={newRef} type="button" className="as-button" onClick={() => setComposing(true)}><PlusIcon />New habit</button>}
             </div>
           </div>
-
-          {notice ? (
-            <div className="as-notice" role="alert">
-              <p>{notice}</p>
-              <button type="button" className="as-plain" onClick={() => setNotice("")}>Dismiss</button>
-            </div>
-          ) : null}
 
           {sample ? (
             <div className="ht-sample" role="note">
@@ -441,18 +448,27 @@ export default function Home() {
       </div>
 
       <p className="as-sr" role="status" aria-live="polite">{announcement}</p>
-      {removed ? (
-        <div
-          ref={toastRef}
-          className="as-toast"
-          role="group"
-          aria-label="Undo remove"
-          onFocus={() => setToastFocused(true)}
-          onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setToastFocused(false); }}
-          onKeyDown={(event) => { if (event.key === "Escape") closeToast(); }}
-        >
-          <span>{removedLabel(removed.items)}</span>
-          <button ref={undoRef} type="button" className="as-plain" onClick={undo} aria-label={removed.items.length === 1 ? "Undo remove" : `Undo remove of ${removed.items.length} habits`}>Undo</button>
+      {dockShown ? (
+        <div ref={dockRef} className="as-dock">
+          {notice ? (
+            <div className="as-notice" role="alert">
+              <p>{notice}</p>
+              <button type="button" className="as-plain" onClick={() => setNotice("")}>Dismiss</button>
+            </div>
+          ) : null}
+          {removed ? (
+            <div
+              className="as-toast"
+              role="group"
+              aria-label="Undo remove"
+              onFocus={() => setToastFocused(true)}
+              onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setToastFocused(false); }}
+              onKeyDown={(event) => { if (event.key === "Escape") closeToast(); }}
+            >
+              <span>{removedLabel(removed.items)}</span>
+              <button ref={undoRef} type="button" className="as-plain" onClick={undo} aria-label={removed.items.length === 1 ? "Undo remove" : `Undo remove of ${removed.items.length} habits`}>Undo</button>
+            </div>
+          ) : null}
         </div>
       ) : null}
 

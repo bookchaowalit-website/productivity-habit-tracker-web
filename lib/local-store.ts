@@ -35,8 +35,11 @@ export function createLocalStore<T>(options: {
     let saved = true;
     try {
       const raw = serialize(current);
-      getStorage()?.setItem(key, raw);
-      lastRaw = raw;
+      const storage = getStorage();
+      if (storage) {
+        storage.setItem(key, raw);
+        lastRaw = raw;
+      } else saved = false;
     } catch {
       // Storage is full or blocked: keep the value in memory, and tell the caller.
       saved = false;

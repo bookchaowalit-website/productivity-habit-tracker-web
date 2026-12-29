@@ -64,6 +64,12 @@ describe("createLocalStore", () => {
     expect(s.getSnapshot()).toEqual([0, 9]);
   });
 
+  it("says a change was not saved when there is no storage", () => {
+    const s = store(undefined);
+    expect(s.update((value) => [...value, 2])).toBe(false);
+    expect(s.getSnapshot()).toEqual([0, 2]);
+  });
+
   it("says a change was saved when storage takes it", () => {
     expect(store(fakeStorage()).update((value) => [...value, 1])).toBe(true);
   });

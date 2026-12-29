@@ -142,6 +142,79 @@ test("damaged saved data falls back to the starter habits; full storage is said,
   await expect(page.getByRole("alert").filter({ hasText: "Could not save" })).toBeVisible();
 });
 
+/** From now on storage refuses the given keys (all of them when none is named), as a full one does. */
+const refuse = (page: import("@playwright/test").Page, keys: string[] = []) =>
+  page.evaluate((refused) => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (!refused.length || refused.includes(key))
+        throw new DOMException("full", "QuotaExceededError");
+      write.call(this, key, value);
+    };
+  }, keys);
+
+for (const [what, key] of [
+  ["marks", "habit-tracker-sample-v1"],
+  ["ticks", "habit-tracker-v2"],
+]) {
+  test(`storage that fills up on the sample's ${what} leaves no sample behind and says so`, async ({
+    page,
+  }) => {
+    await open(page);
+    await refuse(page, [key]);
+    await page.getByRole("button", { name: "Try with sample history" }).click();
+    const warning = page.getByRole("alert").filter({ hasText: "Could not add the sample" });
+    await expect(warning).toBeInViewport();
+    await expect(page.getByText("5-day streak")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Clear sample" })).toHaveCount(0);
+    await page.reload();
+    await ready(page);
+    await expect(page.getByText("No streak yet")).toHaveCount(3);
+    await expect(page.getByRole("button", { name: "Try with sample history" })).toBeVisible();
+  });
+}
+
+test("a clear that cannot be saved keeps Clear sample for after a reload", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: "Try with sample history" }).click();
+  await refuse(page, ["habit-tracker-v2"]);
+  await page.getByRole("button", { name: "Clear sample" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Could not save" })).toBeVisible();
+  await page.reload();
+  await ready(page);
+  await expect(page.getByText("5-day streak")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Clear sample" })).toBeVisible();
+});
+
+test("the save warning is on screen far down the history grid, and covers no control for good", async ({
+  page,
+}) => {
+  await open(page);
+  await page.getByRole("button", { name: /^Last 14 days/ }).click();
+  await refuse(page);
+  const day = page.getByRole("button", {
+    name: /One deep-work block, Wednesday,? 11 March, today/,
+  });
+  await day.scrollIntoViewIfNeeded();
+  await page.evaluate(() => window.scrollBy(0, 100));
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await day.click();
+  const warning = page.getByRole("alert").filter({ hasText: "Could not save" });
+  await expect(warning).toBeInViewport({ ratio: 1 });
+  // The tick just made is still in sight, not under the warning.
+  const clear = async () => {
+    const [tick, box] = [(await day.boundingBox())!, (await warning.boundingBox())!];
+    return tick.y + tick.height <= box.y || tick.y >= box.y + box.height;
+  };
+  await expect.poll(clear).toBe(true);
+  // At the end of the page the reserved space keeps the last link above the warning.
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const link = (await page.getByRole("contentinfo").getByRole("link").last().boundingBox())!;
+  expect(link.y + link.height).toBeLessThanOrEqual((await warning.boundingBox())!.y);
+  await warning.getByRole("button", { name: "Dismiss" }).click();
+  await expect(warning).toHaveCount(0);
+});
+
 test("the MCP endpoint answers and rejects a bad call; headers and a real 404 page", async ({
   request,
 }) => {
