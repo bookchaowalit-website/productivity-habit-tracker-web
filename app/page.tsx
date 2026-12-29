@@ -170,9 +170,9 @@ export default function Home() {
   // flipped back off; the announcement reads what was actually saved.
   function setDone(habit: Habit, day: string, done: boolean) {
     // A day the person touches is theirs from now on: Clear sample must not take it, even after a clear that failed.
-    const marks = sampleStore.getSnapshot();
     // Written even when the day is already off the list: an earlier write may have been refused, leaving it saved.
-    if (marks?.[habit.id]) sampleStore.update(() => ({ ...marks, [habit.id]: marks[habit.id].filter((key) => key !== day) }));
+    // Filtered from the latest record, so one another tab just cleared is not brought back.
+    if (sampleStore.getSnapshot()?.[habit.id]) sampleStore.update((latest) => (latest?.[habit.id] ? { ...latest, [habit.id]: latest[habit.id].filter((key) => key !== day) } : latest));
     let saved: boolean | null = null;
     save((current) => {
       const latest = current.find((entry) => entry.id === habit.id);
@@ -224,8 +224,9 @@ export default function Home() {
       if (!added) habitStore.update((current) => (current === tried ? before : current));
     }
     const kept = added && Object.keys(marks).length > 0;
-    // Nothing added: put the record back as it was, so another tab's sample keeps its Clear sample.
-    sampleStore.update(() => (kept ? marks : previousMarks));
+    // Nothing added: put the record back as it was, so another tab's sample keeps its Clear sample. A record another
+    // tab has changed since this one wrote it (cleared, say) is left as it is.
+    sampleStore.update((latest) => (kept ? marks : latest === planned.marks ? previousMarks : latest));
     setNotice(added ? "" : SAMPLE_FAILED);
     setAnnouncement(!added ? "" : kept ? "Filled in a sample history for the last two weeks. Clear sample takes it out." : "You already have check-ins, so no sample was added.");
   }

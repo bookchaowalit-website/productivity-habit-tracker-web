@@ -210,6 +210,24 @@ describe("Clear sample never removes a check-in the person made", () => {
     spy.mockRestore();
     expect(localStorage.getItem(SAMPLE_KEY)).toBe(theirs);
   });
+
+  it("does not bring back a sample record another tab cleared while this one was adding", () => {
+    localStorage.setItem(SAMPLE_KEY, JSON.stringify({ move: [YESTERDAY] }));
+    const real = SEED_HABITS.map((habit, index) => (index === 0 ? { ...habit, checks: { [YESTERDAY]: true } } : habit));
+    // The record is there before this tab's screen catches up, so the offer is still showing.
+    const write = Storage.prototype.setItem;
+    let otherTab = true;
+    const spy = vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
+      write.call(localStorage, key, value);
+      if (key !== SAMPLE_KEY || !otherTab) return;
+      otherTab = false;
+      write.call(localStorage, SAMPLE_KEY, "null");
+      write.call(localStorage, STORAGE_KEY, JSON.stringify(real));
+    });
+    press(button("Try with sample history"));
+    spy.mockRestore();
+    expect(localStorage.getItem(SAMPLE_KEY)).toBe("null");
+  });
 });
 
 describe("last 14 days", () => {
