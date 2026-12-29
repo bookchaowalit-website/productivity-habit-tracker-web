@@ -11,7 +11,9 @@ type View = "Today" | "History";
 type RemovedEntry = { habit: Habit; beforeId: string | null; afterId: string | null; index: number };
 type RemovedBatch = { items: RemovedEntry[]; viaKeyboard: boolean };
 const SAVE_FAILED = "Could not save: this browser’s storage is full or blocked. Your change shows now but will be lost when you close this page. Free some space, then change something again.";
+const TICK_FAILED = "Could not save: this browser’s storage is full or blocked, so that sample day could not be made yours. Nothing was changed. Free some space, then try again.";
 const SAMPLE_FAILED = "Could not add the sample: this browser’s storage is full or blocked. Nothing was added.";
+const anyTicked = (habits: Habit[], marks: Record<string, string[]>) => habits.some((habit) => marks[habit.id]?.some((day) => habit.checks[day]));
 const removedLabel = (items: RemovedEntry[]) => (items.length === 1 ? `Removed “${items[0].habit.name}”` : `Removed ${items.length} habits`);
 
 // randomUUID only exists in secure contexts (HTTPS/localhost) and newer browsers.
@@ -170,16 +172,29 @@ export default function Home() {
   // flipped back off; the announcement reads what was actually saved.
   function setDone(habit: Habit, day: string, done: boolean) {
     // A day the person touches is theirs from now on: Clear sample must not take it, even after a clear that failed.
-    // Written even when the day is already off the list: an earlier write may have been refused, leaving it saved.
     // Filtered from the latest record, so one another tab just cleared is not brought back.
-    if (sampleStore.getSnapshot()?.[habit.id]) sampleStore.update((latest) => (latest?.[habit.id] ? { ...latest, [habit.id]: latest[habit.id].filter((key) => key !== day) } : latest));
+    const record = sampleStore.getSnapshot();
+    const marked = record?.[habit.id]?.includes(day) ?? false;
+    let unmarked = record;
+    const markAgain = () => sampleStore.update((latest) => (latest === unmarked ? record : latest));
+    if (marked && !sampleStore.update((latest) => (unmarked = latest?.[habit.id] ? { ...latest, [habit.id]: latest[habit.id].filter((key) => key !== day) } : latest))) {
+      markAgain();
+      // A tick saved while the record still names it as sample would be deleted by Clear sample, so it is refused.
+      if (done) {
+        setNotice(TICK_FAILED);
+        setAnnouncement("");
+        return;
+      }
+    }
     let saved: boolean | null = null;
-    save((current) => {
+    const stored = save((current) => {
       const latest = current.find((entry) => entry.id === habit.id);
       if (!latest) return current;
       saved = done;
       return Boolean(latest.checks[day]) === done ? current : toggleCheck(current, habit.id, day);
     });
+    // An untick that was not saved leaves the sample tick in storage: Clear sample must still know it.
+    if (marked && !done && !stored) markAgain();
     setAnnouncement(saved === null ? `“${habit.name}” was removed in another tab.` : `${habit.name}: ${saved ? "done" : "not done"} on ${longDay(day)}.`);
   }
   function remove(habit: Habit, viaKeyboard: boolean) {
@@ -229,7 +244,12 @@ export default function Home() {
     const kept = added && Object.keys(marks).length > 0;
     // Nothing added: put the record back as it was, so another tab's sample keeps its Clear sample. A record another
     // tab has changed since this one wrote it (cleared, say) is left as it is.
-    sampleStore.update((latest) => (kept ? marks : latest === planned.marks ? previousMarks : latest));
+    // Another tab that changed the record since has the last word. Only a record it cleared before these ticks were
+    // saved is written again, so they can still be cleared.
+    sampleStore.update((latest) => {
+      if (latest === planned.marks) return kept ? marks : previousMarks;
+      return latest === null && kept && anyTicked(habitStore.getSnapshot(), marks) ? marks : latest;
+    });
     setNotice(added ? "" : SAMPLE_FAILED);
     setAnnouncement(!added ? "" : kept ? "Filled in a sample history for the last two weeks. Clear sample takes it out." : "You already have check-ins, so no sample was added.");
   }

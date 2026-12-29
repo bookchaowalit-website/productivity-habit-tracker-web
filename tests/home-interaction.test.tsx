@@ -230,6 +230,70 @@ describe("Clear sample never removes a check-in the person made", () => {
   });
 });
 
+describe("sample record and storage that refuses writes", () => {
+  const yesterday = () => [...host.querySelectorAll<HTMLButtonElement>('[aria-label^="Move for 20 min, "]')].at(-2)!;
+  const marked = () => JSON.parse(localStorage.getItem(SAMPLE_KEY)!).move as string[];
+  function refuse(refused: string) {
+    const write = Storage.prototype.setItem;
+    return vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
+      if (key === refused) throw new DOMException("full", "QuotaExceededError");
+      write.call(localStorage, key, value);
+    });
+  }
+  beforeEach(() => {
+    press(button("Try with sample history"));
+    press(button("Last 14 days"));
+  });
+
+  it("does not save a tick the sample record would still claim", () => {
+    const spy = refuse(SAMPLE_KEY);
+    press(yesterday());
+    press(yesterday());
+    spy.mockRestore();
+    expect(yesterday().getAttribute("aria-pressed")).toBe("false");
+    expect(saved()[0].checks[YESTERDAY]).toBeFalsy();
+    expect(host.textContent).toContain("Nothing was changed");
+  });
+
+  it("keeps the sample record when an untick could not be saved", () => {
+    const spy = refuse(STORAGE_KEY);
+    press(yesterday());
+    spy.mockRestore();
+    expect(marked()).toContain(YESTERDAY);
+  });
+});
+
+describe("another tab clears the sample while this one adds it", () => {
+  it("does not restore the record cleared after the ticks were saved", () => {
+    const write = Storage.prototype.setItem;
+    let otherTab = true;
+    const spy = vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
+      write.call(localStorage, key, value);
+      if (key !== STORAGE_KEY || !otherTab) return;
+      otherTab = false;
+      write.call(localStorage, STORAGE_KEY, JSON.stringify(SEED_HABITS));
+      write.call(localStorage, SAMPLE_KEY, "null");
+    });
+    press(button("Try with sample history"));
+    spy.mockRestore();
+    expect(localStorage.getItem(SAMPLE_KEY)).toBe("null");
+  });
+
+  it("still records the ticks it saved after the other tab's clear", () => {
+    const write = Storage.prototype.setItem;
+    let otherTab = true;
+    const spy = vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
+      write.call(localStorage, key, value);
+      if (key !== SAMPLE_KEY || !otherTab) return;
+      otherTab = false;
+      write.call(localStorage, SAMPLE_KEY, "null");
+    });
+    press(button("Try with sample history"));
+    spy.mockRestore();
+    expect(JSON.parse(localStorage.getItem(SAMPLE_KEY)!).move.length).toBeGreaterThan(0);
+  });
+});
+
 describe("last 14 days", () => {
   it("a Today tick after midnight, before the screen refreshes, records the new day, not the day the page rendered", () => {
     act(() => root.unmount());
