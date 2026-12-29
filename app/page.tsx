@@ -206,8 +206,11 @@ export default function Home() {
     }
     // The sample is two saved entries, and storage can fill up between them. The marks go first, so sample ticks are
     // never saved without the record Clear sample needs; if either write fails, both are taken back.
-    const previousMarks = sampleStore.getSnapshot();
-    let added = sampleStore.update(() => planned.marks);
+    let previousMarks = null as ReturnType<typeof sampleStore.getSnapshot>;
+    let added = sampleStore.update((latest) => {
+      previousMarks = latest;
+      return planned.marks;
+    });
     // The marks end up naming only what was really added: nothing when another tab saved a check-in in between.
     let marks = planned.marks;
     if (added) {
