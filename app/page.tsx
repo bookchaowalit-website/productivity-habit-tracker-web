@@ -142,6 +142,8 @@ export default function Home() {
   // Every change to the habits goes through here, so a full or blocked storage is said, never silent.
   function save(change: (current: Habit[]) => Habit[]) {
     const saved = habitStore.update(change);
+    // The list just saved carries the sample marks, so a record that could not be moved on opening is done with.
+    if (saved) dropOldSample();
     setNotice(saved ? "" : SAVE_FAILED);
     return saved;
   }

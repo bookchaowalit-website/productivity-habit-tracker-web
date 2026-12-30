@@ -246,7 +246,7 @@ export function markOldSample(habits: Habit[], raw: string): Habit[] {
   });
 }
 
-/** Once the sample is cleared, an old record that could not be moved must not mark days again. */
+/** Once a list with the marks (or without the sample) is saved, an old record must not mark days again. */
 export function dropOldSample(): void {
   try {
     window.localStorage.removeItem(OLD_SAMPLE_KEY);

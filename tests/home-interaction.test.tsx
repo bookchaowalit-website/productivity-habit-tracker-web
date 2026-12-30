@@ -160,6 +160,19 @@ describe("a sample saved before 2026-12-30, with its days in a separate record",
     expect(saved()[0].checks).toEqual({ [TODAY]: true });
   });
 
+  it("a sample day made the person's own after a failed move stays theirs on the next visit", () => {
+    const spy = vi.spyOn(localStorage, "setItem").mockImplementation(() => { throw new DOMException("full", "QuotaExceededError"); });
+    visit();
+    spy.mockRestore();
+    press(button("Last 14 days"));
+    const yesterday = () => [...host.querySelectorAll('[aria-label^="Move for 20 min, "]')].at(-2)!;
+    press(yesterday());
+    press(yesterday());
+    visit();
+    expect(button("Clear sample")).toBeUndefined();
+    expect(saved()[0].checks).toEqual({ [YESTERDAY]: true, [TODAY]: true });
+  });
+
   it("keeps the old record for the next visit when the marked list could not be saved", () => {
     const spy = vi.spyOn(localStorage, "setItem").mockImplementation(() => { throw new DOMException("full", "QuotaExceededError"); });
     visit();
