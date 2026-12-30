@@ -11,6 +11,7 @@ type View = "Today" | "History";
 type RemovedEntry = { habit: Habit; beforeId: string | null; afterId: string | null; index: number };
 type RemovedBatch = { items: RemovedEntry[]; viaKeyboard: boolean };
 const SAVE_FAILED = "Could not save: this browser’s storage is full or blocked. Your change shows now but will be lost when you close this page. Free some space, then change something again.";
+const CLEAR_FAILED = "Could not save: this browser’s storage is full or blocked, so the sample is still here. Free some space, then try again.";
 const SAMPLE_FAILED = "Could not add the sample: this browser’s storage is full or blocked. Nothing was added.";
 const removedLabel = (items: RemovedEntry[]) => (items.length === 1 ? `Removed “${items[0].habit.name}”` : `Removed ${items.length} habits`);
 
@@ -215,10 +216,19 @@ export default function Home() {
   }
   function clearSample() {
     const marks = sampleStore.getSnapshot();
-    // The record goes only after the cleared list is saved: until then the sample is still in the saved one.
-    if (marks && !save((current) => clearSampleHistory(current, marks))) return setAnnouncement("");
-    sampleStore.update(() => null);
-    setAnnouncement("Cleared the sample history.");
+    let before: Habit[] = [];
+    let cleared: Habit[] = [];
+    const saved = marks === null || habitStore.update((current) => {
+      before = current;
+      cleared = clearSampleHistory(current, marks);
+      return cleared;
+    });
+    // The record goes only after the cleared list is saved. Until then the sample stays on screen too, so a day ticked
+    // before the next try is not taken for one of its days.
+    if (saved) sampleStore.update(() => null);
+    else habitStore.update((current) => (current === cleared ? before : current));
+    setNotice(saved ? "" : CLEAR_FAILED);
+    setAnnouncement(saved ? "Cleared the sample history." : "");
   }
   function closeRename(habit: Habit) {
     refocusRename.current = habit.id;

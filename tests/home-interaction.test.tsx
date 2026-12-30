@@ -120,7 +120,8 @@ describe("sample history that meets another tab or full storage", () => {
     const spy = refuse();
     press(button("Clear sample"));
     spy.mockRestore();
-    expect(host.textContent).toContain("Could not save");
+    expect(host.textContent).toContain("the sample is still here");
+    expect(host.textContent).toContain("5-day streak");
     expect(Object.keys(saved()[0].checks)).toHaveLength(11);
     press(button("Clear sample"));
     expect(saved().every((habit: { checks: object }) => !Object.keys(habit.checks).length)).toBe(true);
