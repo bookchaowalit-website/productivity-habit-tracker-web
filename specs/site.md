@@ -70,7 +70,7 @@ code and tests already hold; it adds no new promise. A named test checks the mai
 ### AC-08 Damaged or full storage
 
 - **Given / when:** The saved data is damaged, or the browser refuses to save.
-- **Then:** Data that cannot be read gives the starter habits; entries without a text id and name, and date keys not written as YYYY-MM-DD, are dropped. A change to habits or check-ins that cannot be saved shows a warning that can be dismissed; a failed save of the record of sample days does not.
+- **Then:** Data that cannot be read gives the starter habits; entries without an id and a name, and date keys that are not a real day written as YYYY-MM-DD, are dropped. A change to habits or check-ins that cannot be saved shows a warning that can be dismissed; a failed save of the record of sample days does not.
 - **Checked by:**
   - `e2e/habits.e2e.ts`: "damaged saved data falls back to the starter habits; full storage is said, not hidden"
   - `e2e/habits.e2e.ts`: "the save warning is on screen far down the history grid, and covers no control for good"
@@ -87,7 +87,7 @@ code and tests already hold; it adds no new promise. A named test checks the mai
 ### AC-10 The API
 
 - **Given / when:** A client posts JSON-RPC to `/api/mcp`.
-- **Then:** It can get the starter habits and work out a streak from days that it sends. Those are its only two tools, so none reads a visitor's habits. An unknown tool or method, a date not written as YYYY-MM-DD, or bad JSON gives a JSON-RPC error.
+- **Then:** It can get the starter habits and work out a streak from days that it sends. Those are its only two tools, so none reads a visitor's habits. An unknown tool or method, a date that is not a real day written as YYYY-MM-DD, or bad JSON gives a JSON-RPC error.
 - **Checked by:**
   - `tests/mcp.test.ts`: "echoes the JSON-RPC request id and lists the real tools"
   - `tests/mcp.test.ts`: "get_starter_lanes returns the three starter lanes"
