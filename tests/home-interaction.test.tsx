@@ -161,6 +161,24 @@ describe("sample history that meets another tab or full storage", () => {
     expect(saved()).toEqual(SEED_HABITS);
   });
 
+  it.each([true, false])("keeps the other tab's sample days, not its own, when their lists differ (own record refused: %s)", (refused) => {
+    // Without the second habit the third one gets another pattern; the first one's is the same in both tabs.
+    const list = [SEED_HABITS[0], SEED_HABITS[2]];
+    const { habits, marks } = addSampleHistory(list, TODAY);
+    addWhileAnotherTabSaves(habits, refused, JSON.stringify(marks));
+    expect(JSON.parse(localStorage.getItem(SAMPLE_KEY)!)).toEqual(marks);
+    press(button("Clear sample"));
+    expect(saved()).toEqual(list);
+  });
+
+  it("keeps no record when only one habit looks like the sample", () => {
+    const { habits } = addSampleHistory(SEED_HABITS, TODAY);
+    const list = [habits[0], real[1], { ...real[2], checks: { [YESTERDAY]: true } }];
+    addWhileAnotherTabSaves(list);
+    expect(button("Clear sample")).toBeUndefined();
+    expect(saved()).toEqual(list);
+  });
+
   it("adds no sample and keeps no record when another tab removes the last habit meanwhile", () => {
     addWhileAnotherTabSaves([]);
     expect(saved()).toEqual([]);

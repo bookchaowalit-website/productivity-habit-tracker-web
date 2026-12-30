@@ -195,7 +195,8 @@ export default function Home() {
   }
   // Sample history goes into the same saved list; the separate sample record lets Clear sample remove only its days.
   function trySample() {
-    const { marks } = addSampleHistory(habitStore.getSnapshot(), todayStore.getSnapshot());
+    const today = todayStore.getSnapshot();
+    const { marks } = addSampleHistory(habitStore.getSnapshot(), today);
     const wanted = Object.keys(marks).length > 0;
     let before: Habit[] = [];
     let filled: Habit[] | null = null;
@@ -215,11 +216,15 @@ export default function Home() {
       // Only this tab's own list is taken back: one another tab saved in the meantime stays.
       habitStore.update((current) => (current === filled ? before : current));
     }
-    // No sample went in, so its record must not claim another tab's check-ins. But when another tab put the same sample
-    // in at the same moment, the record is what clears it: that one stays.
+    // No sample went in, so its record must not claim another tab's check-ins. Only when the whole list is exactly a
+    // sample another tab put in at the same moment does a record stay, and then it is the one for that list.
     const latest = habitStore.getSnapshot();
-    const theirs = latest.some((habit) => marks[habit.id]?.every((day) => habit.checks[day]));
-    if ((!kept || (wanted && !filled)) && !theirs) dropSampleRecord();
+    if (!kept || (wanted && !filled)) {
+      const theirs = addSampleHistory(latest.map((habit) => ({ ...habit, checks: {} })), today).marks;
+      const isSample = latest.length > 0 && latest.every((habit) => Object.keys(habit.checks).length === theirs[habit.id].length && theirs[habit.id].every((day) => habit.checks[day]));
+      const recorded = () => JSON.stringify(sampleStore.getSnapshot()) === JSON.stringify(theirs);
+      if (!isSample || (!recorded() && !sampleStore.update(() => theirs))) dropSampleRecord();
+    }
     setNotice(kept ? "" : SAMPLE_FAILED);
     setAnnouncement(!kept ? "" : filled ? "Filled in a sample history for the last two weeks. Clear sample takes it out." : hasHistory(latest) ? "You already have check-ins, so no sample was added." : "No sample was added: your habits changed in another tab.");
   }
