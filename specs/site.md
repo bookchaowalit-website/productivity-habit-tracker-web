@@ -25,7 +25,7 @@ code and tests already hold; it adds no new promise. A named test checks the mai
 ### AC-03 Last 14 days and streaks
 
 - **Given / when:** The visitor opens Last 14 days and taps a day.
-- **Then:** Each habit shows 14 days ending today, with today marked. A tap checks or unchecks that day. A streak counts checked days in a row; an unchecked today does not break it.
+- **Then:** Each habit shows 14 days ending today, with today marked. A tap checks or unchecks that day. A streak counts checked days in a row, up to 3,650; an unchecked today does not break it.
 - **Checked by:**
   - `tests/home-interaction.test.tsx`: "shows 14 days per habit, marks today, and a tap on yesterday counts toward the streak"
   - `tests/habits.test.ts`: "keeps yesterday's streak while today is still open"
@@ -33,7 +33,7 @@ code and tests already hold; it adds no new promise. A named test checks the mai
 
 ### AC-04 Past midnight
 
-- **Given / when:** The page stays open past midnight and the visitor ticks a habit.
+- **Given / when:** The page stays open past midnight and the visitor ticks a habit in the Today view.
 - **Then:** The tick is saved on the new day, not on the day the page was drawn.
 - **Checked by:**
   - `e2e/habits.e2e.ts`: "a page left open past midnight records the new day"
@@ -61,7 +61,7 @@ code and tests already hold; it adds no new promise. A named test checks the mai
 ### AC-07 Sample history
 
 - **Given / when:** The visitor has no check-ins and asks to try sample history.
-- **Then:** Sample days are added, never today. Clear sample removes the days the sample added, also one the visitor unticked and ticked again; ticks on other days stay.
+- **Then:** Sample days are added, never today. Clear sample removes the days the sample added, also one the visitor unticked and ticked again; ticks on other days stay. Undoing the removal of a habit after Clear sample brings its sample days back.
 - **Checked by:**
   - `e2e/habits.e2e.ts`: "sample history shows streaks and the 14-day grid, and Clear sample takes only it out"
   - `tests/habits.test.ts`: "adds the sample to lanes with no check-ins, never today, and clears only its own days"
