@@ -123,7 +123,10 @@
 .as-empty strong { display: block; margin-bottom: 4px; color: var(--as-fg); font-size: 17px; }
 
 /* Undo toast */
-.as-toast { position: fixed; left: 50%; bottom: 24px; z-index: 40; display: flex; max-width: calc(100vw - 32px); align-items: center; gap: 8px; padding: 4px 4px 4px 16px; border-radius: 980px; background: #1d1d1f; color: #f5f5f7; box-shadow: 0 8px 24px rgb(0 0 0 / 20%); font-size: 15px; transform: translateX(-50%); }
+/* The dock holds the save warning and the Undo toast, above the bottom edge; only they take taps, not the space beside them. */
+.as-dock { position: fixed; right: 16px; bottom: 24px; left: 16px; z-index: 40; display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; }
+.as-dock > * { pointer-events: auto; }
+.as-toast { display: flex; max-width: 100%; align-items: center; gap: 8px; padding: 4px 4px 4px 16px; border-radius: 980px; background: #1d1d1f; color: #f5f5f7; box-shadow: 0 8px 24px rgb(0 0 0 / 20%); font-size: 15px; }
 .as-toast span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .as-toast .as-plain { flex: none; color: #64d2ff; }
 
@@ -325,3 +328,7 @@ html { scroll-padding-top: 64px; scroll-padding-bottom: calc(16px + var(--as-toa
 .as-progress-pending .as-progress-text strong { color: var(--as-muted); }
 /* A long unbroken name inside a hint ("You already track “WWWW…”.") wraps instead of widening the page. */
 .as-hint { min-width: 0; overflow-wrap: anywhere; }
+.as-notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: min(640px, 100%); padding: 8px 8px 8px 16px; box-shadow: 0 8px 24px rgb(0 0 0 / 20%); border: 1px solid var(--as-amber); border-radius: 14px; background: var(--as-amber-bg); color: var(--as-fg); font-size: 15px; }
+.as-notice p { margin: 0; overflow-wrap: anywhere; }
+/* --as-accent on the amber tint is 4.43:1 in dark mode (3.7:1 on hover); --as-fg keeps 4.5:1+ in both states. */
+.as-notice .as-plain { flex: none; color: var(--as-fg); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }

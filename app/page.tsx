@@ -10,6 +10,7 @@ import {
 type View = "Today" | "History";
 type RemovedEntry = { habit: Habit; beforeId: string | null; afterId: string | null; index: number };
 type RemovedBatch = { items: RemovedEntry[]; viaKeyboard: boolean };
+const SAVE_FAILED = "Could not save: this browser’s storage is full or blocked. Your change shows now but will be lost when you close this page. Free some space, then change something again.";
 const removedLabel = (items: RemovedEntry[]) => (items.length === 1 ? `Removed “${items[0].habit.name}”` : `Removed ${items.length} habits`);
 
 // randomUUID only exists in secure contexts (HTTPS/localhost) and newer browsers.
@@ -81,6 +82,8 @@ export default function Home() {
   const setRemoved = (batch: RemovedBatch | null) => { removedRef.current = batch; setRemovedState(batch); };
   const [toastFocused, setToastFocused] = useState(false);
   const [announcement, setAnnouncement] = useState("");
+  // A visible message when the browser would not save a change (the live region below is for screen readers only).
+  const [notice, setNotice] = useState("");
   // The habit being renamed, and the one whose Rename button gets focus back once the field closes.
   // The habit being renamed with its draft (kept across views) and whether its field should take focus. A refused
   // name is not remembered: the hint always comes from the latest saved list, which the refusing write just re-read.
@@ -89,7 +92,7 @@ export default function Home() {
   const nameRef = useRef<HTMLInputElement>(null);
   const newRef = useRef<HTMLButtonElement>(null);
   const undoRef = useRef<HTMLButtonElement>(null);
-  const toastRef = useRef<HTMLDivElement>(null);
+  const dockRef = useRef<HTMLDivElement>(null);
   const wasComposing = useRef(false);
 
   const doneToday = today ? completedOn(habits, today) : 0;
@@ -113,20 +116,32 @@ export default function Home() {
     const timer = window.setTimeout(() => { removedRef.current = null; setRemovedState(null); }, 6000);
     return () => window.clearTimeout(timer);
   }, [removed, toastFocused]);
-  // While the toast shows, reserve its height (plus its 24px offset and a gap) at the bottom of the page and in
-  // scroll-padding, so a control focused behind it (Shift+Tab from Undo) scrolls clear instead of staying hidden.
-  const toastShown = removed !== null;
+  // The save warning and the Undo toast are docked at the bottom of the screen, so they are seen wherever the page is
+  // scrolled to. While the dock shows, reserve its height (plus its 24px offset and a gap) at the bottom of the page and
+  // in scroll-padding, so a control behind it scrolls clear instead of staying hidden.
+  const dockShown = removed !== null || notice !== "";
   useLayoutEffect(() => {
-    const toast = toastRef.current;
-    if (!toastShown || !toast) return;
+    const dock = dockRef.current;
+    if (!dockShown || !dock) return;
     const rootStyle = document.documentElement.style;
-    const reserve = () => rootStyle.setProperty("--as-toast-space", `${toast.offsetHeight + 32}px`);
+    const reserve = () => rootStyle.setProperty("--as-toast-space", `${dock.offsetHeight + 32}px`);
     reserve();
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(reserve) : null;
-    observer?.observe(toast);
+    observer?.observe(dock);
     return () => { observer?.disconnect(); rootStyle.removeProperty("--as-toast-space"); };
-  }, [toastShown]);
+  }, [dockShown]);
+  // A warning that has just appeared must not lie over the control that was just used.
+  useEffect(() => {
+    const used = document.activeElement;
+    if (notice && used instanceof HTMLElement && used !== document.body && !dockRef.current?.contains(used)) used.scrollIntoView?.({ block: "nearest" });
+  }, [notice]);
 
+  // Every change to the habits goes through here, so a full or blocked storage is said, never silent.
+  function save(change: (current: Habit[]) => Habit[]) {
+    const saved = habitStore.update(change);
+    setNotice(saved ? "" : SAVE_FAILED);
+    return saved;
+  }
   function closeComposer() {
     setComposing(false);
     setName("");
@@ -138,7 +153,7 @@ export default function Home() {
     // Add on the latest saved list, so another tab's habits stay and a name it just added is not added twice. Close
     // and announce only when the habit really went in; otherwise keep the text and say why.
     let added = false;
-    habitStore.update((current) => {
+    save((current) => {
       const next = addHabit(current, name, id);
       added = next !== current;
       return next;
@@ -154,7 +169,7 @@ export default function Home() {
   // flipped back off; the announcement reads what was actually saved.
   function setDone(habit: Habit, day: string, done: boolean) {
     let saved: boolean | null = null;
-    habitStore.update((current) => {
+    save((current) => {
       const latest = current.find((entry) => entry.id === habit.id);
       if (!latest) return current;
       saved = done;
@@ -165,7 +180,7 @@ export default function Home() {
   function remove(habit: Habit, viaKeyboard: boolean) {
     // Read the habit (with its latest check-ins) and its neighbour inside the same store update.
     let entry: RemovedEntry | undefined;
-    habitStore.update((current) => {
+    save((current) => {
       const index = current.findIndex((item) => item.id === habit.id);
       if (index < 0) return current;
       entry = { habit: current[index], beforeId: current[index + 1]?.id ?? null, afterId: current[index - 1]?.id ?? null, index };
@@ -181,7 +196,7 @@ export default function Home() {
     const day = todayStore.getSnapshot();
     // Read and write inside one update, so a check-in another tab just saved is never mixed with the sample.
     const added: { marks: SampleMarks | null } = { marks: null };
-    habitStore.update((current) => {
+    save((current) => {
       const result = addSampleHistory(current, day);
       if (result.habits !== current) added.marks = result.marks;
       return result.habits;
@@ -192,7 +207,7 @@ export default function Home() {
   }
   function clearSample() {
     const marks = sampleStore.getSnapshot();
-    if (marks) habitStore.update((current) => clearSampleHistory(current, marks));
+    if (marks) save((current) => clearSampleHistory(current, marks));
     sampleStore.update(() => null);
     setAnnouncement("Cleared the sample history.");
   }
@@ -206,7 +221,7 @@ export default function Home() {
     if (next === habit.name) return closeRename(habit);
     // Same rule as Add: close and announce only when the store took the new name.
     let renamed = false;
-    habitStore.update((current) => {
+    save((current) => {
       const result = renameHabit(current, habit.id, next);
       renamed = result !== current;
       return result;
@@ -261,7 +276,7 @@ export default function Home() {
     // Latest removal first, so each habit goes back before the row that followed it at the time.
     // A name taken meanwhile (another tab) comes back as "name (2)", history kept; say so for a single restore.
     let restoredAs = items[0].habit.name;
-    habitStore.update((current) => {
+    save((current) => {
       const next = items.reduceRight((list, { habit, beforeId, afterId, index }) => restoreHabit(list, habit, beforeId, afterId, index), current);
       restoredAs = next.find((entry) => entry.id === items[0].habit.id)?.name ?? restoredAs;
       return next;
@@ -426,18 +441,27 @@ export default function Home() {
       </div>
 
       <p className="as-sr" role="status" aria-live="polite">{announcement}</p>
-      {removed ? (
-        <div
-          ref={toastRef}
-          className="as-toast"
-          role="group"
-          aria-label="Undo remove"
-          onFocus={() => setToastFocused(true)}
-          onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setToastFocused(false); }}
-          onKeyDown={(event) => { if (event.key === "Escape") closeToast(); }}
-        >
-          <span>{removedLabel(removed.items)}</span>
-          <button ref={undoRef} type="button" className="as-plain" onClick={undo} aria-label={removed.items.length === 1 ? "Undo remove" : `Undo remove of ${removed.items.length} habits`}>Undo</button>
+      {dockShown ? (
+        <div ref={dockRef} className="as-dock">
+          {notice ? (
+            <div className="as-notice" role="alert">
+              <p>{notice}</p>
+              <button type="button" className="as-plain" onClick={() => setNotice("")}>Dismiss</button>
+            </div>
+          ) : null}
+          {removed ? (
+            <div
+              className="as-toast"
+              role="group"
+              aria-label="Undo remove"
+              onFocus={() => setToastFocused(true)}
+              onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setToastFocused(false); }}
+              onKeyDown={(event) => { if (event.key === "Escape") closeToast(); }}
+            >
+              <span>{removedLabel(removed.items)}</span>
+              <button ref={undoRef} type="button" className="as-plain" onClick={undo} aria-label={removed.items.length === 1 ? "Undo remove" : `Undo remove of ${removed.items.length} habits`}>Undo</button>
+            </div>
+          ) : null}
         </div>
       ) : null}
 

@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Home from "@/app/page";
-import { SAMPLE_KEY, SEED_HABITS, STORAGE_KEY, dateKey, daysBack, habitStore, sampleStore } from "@/lib/habits";
+import { SAMPLE_KEY, SEED_HABITS, STORAGE_KEY, dateKey, daysBack, habitStore } from "@/lib/habits";
 
 // Mounted tests for habits on the App shell: Today ticks, the 14-day grid, composer, remove, undo and focus.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -27,7 +27,6 @@ function type(el: HTMLInputElement, value: string) {
 beforeEach(() => {
   // The store keeps its last value in memory: reset it, then clear what that wrote.
   habitStore.update(() => SEED_HABITS);
-  sampleStore.update(() => null);
   localStorage.clear();
   host = document.createElement("div");
   document.body.append(host);
@@ -79,49 +78,23 @@ describe("sample history", () => {
   });
 });
 
-describe("sample history", () => {
-  it("is offered only with no check-ins, fills the same saved list with a labelled sample, and Clear sample takes only it out", () => {
-    press(button("Try with sample history"));
-    expect(button("Try with sample history")).toBeUndefined();
-    expect($(".ht-sample")!.textContent).toContain("Sample history — clear it any time");
-    expect(host.textContent).toContain("5-day streak");
-    // Stored the same way as real check-ins, never on today.
-    expect(Object.keys(saved()[0].checks)).toHaveLength(11);
-    expect(saved()[0].checks[TODAY]).toBeUndefined();
-    expect(saved()[0].checks[YESTERDAY]).toBe(true);
-    expect(JSON.parse(localStorage.getItem(SAMPLE_KEY)!).move).toHaveLength(11);
-    // A real tick made after the sample stays when the sample is cleared.
-    act(() => { $<HTMLInputElement>('[aria-label="Done today: Move for 20 min"]')!.click(); });
-    press(button("Clear sample"));
-    expect($(".ht-sample")).toBeNull();
-    expect(saved()[0].checks).toEqual({ [TODAY]: true });
-    expect(saved()[1].checks).toEqual({});
-    expect($('[role="status"]')!.textContent).toBe("Cleared the sample history.");
-    // Real check-ins exist now, so the sample is not offered again.
-    expect(button("Try with sample history")).toBeUndefined();
-  });
-});
+describe("sample history that meets another tab", () => {
+  const real = SEED_HABITS.map((habit, index) => (index === 0 ? { ...habit, checks: { [YESTERDAY]: true } } : habit));
 
-describe("sample history", () => {
-  it("is offered only with no check-ins, fills the same saved list with a labelled sample, and Clear sample takes only it out", () => {
+  it("adds no sample when another tab saved a check-in before this screen caught up", () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(real));
     press(button("Try with sample history"));
-    expect(button("Try with sample history")).toBeUndefined();
-    expect($(".ht-sample")!.textContent).toContain("Sample history — clear it any time");
-    expect(host.textContent).toContain("5-day streak");
-    // Stored the same way as real check-ins, never on today.
-    expect(Object.keys(saved()[0].checks)).toHaveLength(11);
-    expect(saved()[0].checks[TODAY]).toBeUndefined();
-    expect(saved()[0].checks[YESTERDAY]).toBe(true);
-    expect(JSON.parse(localStorage.getItem(SAMPLE_KEY)!).move).toHaveLength(11);
-    // A real tick made after the sample stays when the sample is cleared.
-    act(() => { $<HTMLInputElement>('[aria-label="Done today: Move for 20 min"]')!.click(); });
+    expect(saved()).toEqual(real);
+    expect(button("Clear sample")).toBeUndefined();
+  });
+
+  it("clears only sample days from the latest list, with another tab's check-in in it", () => {
+    press(button("Try with sample history"));
+    const theirs = saved();
+    theirs[1].checks[TODAY] = true;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(theirs));
     press(button("Clear sample"));
-    expect($(".ht-sample")).toBeNull();
-    expect(saved()[0].checks).toEqual({ [TODAY]: true });
-    expect(saved()[1].checks).toEqual({});
-    expect($('[role="status"]')!.textContent).toBe("Cleared the sample history.");
-    // Real check-ins exist now, so the sample is not offered again.
-    expect(button("Try with sample history")).toBeUndefined();
+    expect(saved().map((habit: { checks: object }) => habit.checks)).toEqual([{}, { [TODAY]: true }, {}]);
   });
 });
 
