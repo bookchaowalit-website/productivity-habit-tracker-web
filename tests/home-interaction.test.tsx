@@ -115,6 +115,32 @@ describe("sample history that meets another tab or full storage", () => {
     expect(saved()).toEqual(real);
   });
 
+  it("adds nothing when only the record of the sample days could not be saved", () => {
+    const write = Storage.prototype.setItem;
+    const spy = vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
+      if (key === SAMPLE_KEY) throw new DOMException("full", "QuotaExceededError");
+      write.call(localStorage, key, value);
+    });
+    press(button("Try with sample history"));
+    spy.mockRestore();
+    expect(host.textContent).toContain("Could not add the sample");
+    expect(saved().every((habit: { checks: object }) => !Object.keys(habit.checks).length)).toBe(true);
+    expect(localStorage.getItem(SAMPLE_KEY)).toBeNull();
+  });
+
+  it("drops the record of the sample days even when nothing more can be written", () => {
+    press(button("Try with sample history"));
+    const write = Storage.prototype.setItem;
+    const spy = vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
+      if (key === SAMPLE_KEY) throw new DOMException("full", "QuotaExceededError");
+      write.call(localStorage, key, value);
+    });
+    press(button("Clear sample"));
+    spy.mockRestore();
+    expect(localStorage.getItem(SAMPLE_KEY)).toBeNull();
+    expect(button("Clear sample")).toBeUndefined();
+  });
+
   it("a clear that could not be saved leaves the sample and its button; the next one works", () => {
     press(button("Try with sample history"));
     const spy = refuse();

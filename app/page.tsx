@@ -3,8 +3,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { AppFoot, AppTop, ListButton, Pill, PlusIcon } from "@/components/app-shell";
 import {
-  NAME_MAX, WINDOW_DAYS, addHabit, addSampleHistory, clearSampleHistory, completedOn, hasHistory, sampleStore, currentStreak, dayParts, daysBack, habitStore, hasHabitNamed, longDay, removeHabit,
-  renameHabit, restoreHabit, runDepth, signalsIn, streakLabel, todayStore, toggleCheck, type Habit, type SampleMarks,
+  NAME_MAX, WINDOW_DAYS, addHabit, addSampleHistory, clearSampleHistory, completedOn, hasHistory, SAMPLE_KEY, sampleStore, currentStreak, dayParts, daysBack, habitStore, hasHabitNamed, longDay, removeHabit,
+  renameHabit, restoreHabit, runDepth, signalsIn, streakLabel, todayStore, toggleCheck, type Habit,
 } from "@/lib/habits";
 
 type View = "Today" | "History";
@@ -196,23 +196,37 @@ export default function Home() {
   // Sample history goes into the same saved list; the separate sample record lets Clear sample remove only its days.
   function trySample() {
     const day = todayStore.getSnapshot();
-    // Read and write inside one update, so a check-in another tab just saved is never mixed with the sample.
-    const added: { marks: SampleMarks | null; list: Habit[] | null } = { marks: null, list: null };
+    let before: Habit[] = [];
+    let filled: Habit[] | null = null;
+    let kept = true;
+    // Read and write inside one update, so a check-in another tab just saved is never mixed with the sample. The record
+    // of the sample days is saved first: a sample that could not be cleared later must never reach the list.
     const saved = habitStore.update((current) => {
       const result = addSampleHistory(current, day);
-      if (result.habits !== current) Object.assign(added, { marks: result.marks, list: result.habits });
-      return result.habits;
+      if (result.habits === current) return current;
+      kept = sampleStore.update(() => result.marks);
+      if (!kept) return current;
+      before = current;
+      filled = result.habits;
+      return filled;
     });
-    const { marks } = added;
-    // Both the list and the record of its sample days must be saved, or the sample could not be cleared later.
-    const kept = marks === null || (saved && sampleStore.update(() => marks));
-    if (marks && !kept) {
+    if (filled && !saved) {
+      kept = false;
       // Only this tab's own list is taken back: one another tab saved in the meantime stays.
-      habitStore.update((current) => (current === added.list ? clearSampleHistory(current, marks) : current));
-      sampleStore.update(() => null);
+      habitStore.update((current) => (current === filled ? before : current));
     }
+    if (!kept) dropSampleRecord();
     setNotice(kept ? "" : SAMPLE_FAILED);
-    setAnnouncement(!kept ? "" : marks ? "Filled in a sample history for the last two weeks. Clear sample takes it out." : "You already have check-ins, so no sample was added.");
+    setAnnouncement(!kept ? "" : filled ? "Filled in a sample history for the last two weeks. Clear sample takes it out." : "You already have check-ins, so no sample was added.");
+  }
+  // Removing needs no free space, so it works where writing "none" does not.
+  function dropSampleRecord() {
+    if (sampleStore.update(() => null)) return;
+    try {
+      window.localStorage.removeItem(SAMPLE_KEY);
+    } catch {
+      // Storage is blocked: nothing was saved there either.
+    }
   }
   function clearSample() {
     const marks = sampleStore.getSnapshot();
@@ -225,7 +239,7 @@ export default function Home() {
     });
     // The record goes only after the cleared list is saved. Until then the sample stays on screen too, so a day ticked
     // before the next try is not taken for one of its days.
-    if (saved) sampleStore.update(() => null);
+    if (saved) dropSampleRecord();
     else habitStore.update((current) => (current === cleared ? before : current));
     setNotice(saved ? "" : CLEAR_FAILED);
     setAnnouncement(saved ? "Cleared the sample history." : "");
