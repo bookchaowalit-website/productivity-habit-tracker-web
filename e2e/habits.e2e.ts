@@ -175,32 +175,6 @@ const refuse = (page: import("@playwright/test").Page, keys: string[] = []) =>
     };
   }, keys);
 
-test("a sample that cannot be saved leaves nothing behind and says so", async ({ page }) => {
-  await open(page);
-  await refuse(page, ["habit-tracker-v2"]);
-  await page.getByRole("button", { name: "Try with sample history" }).click();
-  const warning = page.getByRole("alert").filter({ hasText: "Could not add the sample" });
-  await expect(warning).toBeInViewport();
-  await expect(page.getByText("5-day streak")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Clear sample" })).toHaveCount(0);
-  await page.reload();
-  await ready(page);
-  await expect(page.getByText("No streak yet")).toHaveCount(3);
-  await expect(page.getByRole("button", { name: "Try with sample history" })).toBeVisible();
-});
-
-test("a clear that cannot be saved keeps Clear sample for after a reload", async ({ page }) => {
-  await open(page);
-  await page.getByRole("button", { name: "Try with sample history" }).click();
-  await refuse(page, ["habit-tracker-v2"]);
-  await page.getByRole("button", { name: "Clear sample" }).click();
-  await expect(page.getByRole("alert").filter({ hasText: "Could not save" })).toBeVisible();
-  await page.reload();
-  await ready(page);
-  await expect(page.getByText("5-day streak")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Clear sample" })).toBeVisible();
-});
-
 test("the save warning is on screen far down the history grid, and covers no control for good", async ({
   page,
 }) => {

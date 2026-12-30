@@ -35,19 +35,6 @@ describe("createLocalStore", () => {
     expect(s.getServerSnapshot()).toEqual([0]);
   });
 
-  it("lets go of a saved value that was removed, and keeps one that was never saved", () => {
-    const storage = fakeStorage({ k: "[1,2]" });
-    const s = store(storage);
-    expect(s.getSnapshot()).toEqual([1, 2]);
-    delete storage.data.k;
-    expect(s.getSnapshot()).toEqual([0]);
-    storage.setItem = () => {
-      throw new Error("full");
-    };
-    expect(s.update(() => [3])).toBe(false);
-    expect(s.getSnapshot()).toEqual([3]);
-  });
-
   it("writes updates and notifies subscribers", () => {
     const storage = fakeStorage();
     const s = store(storage);

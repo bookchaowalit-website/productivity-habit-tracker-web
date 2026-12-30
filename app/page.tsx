@@ -3,16 +3,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { AppFoot, AppTop, ListButton, Pill, PlusIcon } from "@/components/app-shell";
 import {
-  NAME_MAX, WINDOW_DAYS, addHabit, addSampleHistory, clearSampleHistory, completedOn, hasHistory, SAMPLE_KEY, sampleStore, currentStreak, dayParts, daysBack, habitStore, hasHabitNamed, longDay, removeHabit,
-  renameHabit, restoreHabit, runDepth, signalsIn, streakLabel, todayStore, toggleCheck, type Habit,
+  NAME_MAX, WINDOW_DAYS, addHabit, addSampleHistory, clearSampleHistory, completedOn, hasHistory, sampleStore, currentStreak, dayParts, daysBack, habitStore, hasHabitNamed, longDay, removeHabit,
+  renameHabit, restoreHabit, runDepth, signalsIn, streakLabel, todayStore, toggleCheck, type Habit, type SampleMarks,
 } from "@/lib/habits";
 
 type View = "Today" | "History";
 type RemovedEntry = { habit: Habit; beforeId: string | null; afterId: string | null; index: number };
 type RemovedBatch = { items: RemovedEntry[]; viaKeyboard: boolean };
 const SAVE_FAILED = "Could not save: this browser’s storage is full or blocked. Your change shows now but will be lost when you close this page. Free some space, then change something again.";
-const CLEAR_FAILED = "Could not save: this browser’s storage is full or blocked, so the sample is still here. Free some space, then try again.";
-const SAMPLE_FAILED = "Could not add the sample: this browser’s storage is full or blocked. Nothing was added.";
 const removedLabel = (items: RemovedEntry[]) => (items.length === 1 ? `Removed “${items[0].habit.name}”` : `Removed ${items.length} habits`);
 
 // randomUUID only exists in secure contexts (HTTPS/localhost) and newer browsers.
@@ -195,63 +193,23 @@ export default function Home() {
   }
   // Sample history goes into the same saved list; the separate sample record lets Clear sample remove only its days.
   function trySample() {
-    const today = todayStore.getSnapshot();
-    const { marks } = addSampleHistory(habitStore.getSnapshot(), today);
-    const wanted = Object.keys(marks).length > 0;
-    let before: Habit[] = [];
-    let filled: Habit[] | null = null;
-    // The record of the sample days is saved first: a sample that could not be cleared later must never reach the list.
-    // It is saved outside the list's update, which always writes back what it read: a refused record leaves the list
-    // alone, and a saved one is followed by a fresh read, so a check-in another tab just saved is never lost.
-    let kept = !wanted || sampleStore.update(() => marks);
-    const saved = !wanted || !kept || habitStore.update((current) => {
-      if (hasHistory(current) || !current.some((habit) => marks[habit.id])) return current;
-      before = current;
-      // Only the days in the record, also when another tab has just added a habit.
-      filled = current.map((habit) => (marks[habit.id] ? { ...habit, checks: Object.fromEntries(marks[habit.id].map((day) => [day, true])) } : habit));
-      return filled;
+    const day = todayStore.getSnapshot();
+    // Read and write inside one update, so a check-in another tab just saved is never mixed with the sample.
+    const added: { marks: SampleMarks | null } = { marks: null };
+    save((current) => {
+      const result = addSampleHistory(current, day);
+      if (result.habits !== current) added.marks = result.marks;
+      return result.habits;
     });
-    if (filled && !saved) {
-      kept = false;
-      // Only this tab's own list is taken back: one another tab saved in the meantime stays.
-      habitStore.update((current) => (current === filled ? before : current));
-    }
-    // No sample went in, so its record must not claim another tab's check-ins. Only when the whole list is exactly a
-    // sample another tab put in at the same moment does a record stay, and then it is the one for that list.
-    const latest = habitStore.getSnapshot();
-    if (!kept || (wanted && !filled)) {
-      const theirs = addSampleHistory(latest.map((habit) => ({ ...habit, checks: {} })), today).marks;
-      const isSample = latest.length > 0 && latest.every((habit) => Object.keys(habit.checks).length === theirs[habit.id].length && theirs[habit.id].every((day) => habit.checks[day]));
-      const recorded = () => JSON.stringify(sampleStore.getSnapshot()) === JSON.stringify(theirs);
-      if (!isSample || (!recorded() && !sampleStore.update(() => theirs))) dropSampleRecord();
-    }
-    setNotice(kept ? "" : SAMPLE_FAILED);
-    setAnnouncement(!kept ? "" : filled ? "Filled in a sample history for the last two weeks. Clear sample takes it out." : hasHistory(latest) ? "You already have check-ins, so no sample was added." : "No sample was added: your habits changed in another tab.");
-  }
-  // Removing needs no free space, so it works where writing "none" does not.
-  function dropSampleRecord() {
-    if (sampleStore.update(() => null)) return;
-    try {
-      window.localStorage.removeItem(SAMPLE_KEY);
-    } catch {
-      // Storage is blocked: nothing was saved there either.
-    }
+    const { marks } = added;
+    if (marks) sampleStore.update(() => marks);
+    setAnnouncement(marks ? "Filled in a sample history for the last two weeks. Clear sample takes it out." : "You already have check-ins, so no sample was added.");
   }
   function clearSample() {
     const marks = sampleStore.getSnapshot();
-    let before: Habit[] = [];
-    let cleared: Habit[] = [];
-    const saved = marks === null || habitStore.update((current) => {
-      before = current;
-      cleared = clearSampleHistory(current, marks);
-      return cleared;
-    });
-    // The record goes only after the cleared list is saved. Until then the sample stays on screen too, so a day ticked
-    // before the next try is not taken for one of its days.
-    if (saved) dropSampleRecord();
-    else habitStore.update((current) => (current === cleared ? before : current));
-    setNotice(saved ? "" : CLEAR_FAILED);
-    setAnnouncement(saved ? "Cleared the sample history." : "");
+    if (marks) save((current) => clearSampleHistory(current, marks));
+    sampleStore.update(() => null);
+    setAnnouncement("Cleared the sample history.");
   }
   function closeRename(habit: Habit) {
     refocusRename.current = habit.id;
