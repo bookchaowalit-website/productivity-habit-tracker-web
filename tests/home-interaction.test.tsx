@@ -155,7 +155,7 @@ describe("a sample saved before 2026-12-30, with its days in a separate record",
 
   it("still clears only the sample, and the old record is gone", () => {
     visit();
-    expect(localStorage.getItem(OLD_SAMPLE_KEY)).toBeNull();
+    expect(localStorage.getItem(OLD_SAMPLE_KEY)).toBe("{}");
     press(button("Clear sample"));
     expect(saved()[0].checks).toEqual({ [TODAY]: true });
   });
@@ -173,13 +173,38 @@ describe("a sample saved before 2026-12-30, with its days in a separate record",
     expect(saved()[0].checks).toEqual({ [YESTERDAY]: true, [TODAY]: true });
   });
 
+  it("moves a sample that a tab on the old version adds while this page is open", () => {
+    localStorage.removeItem(OLD_SAMPLE_KEY);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(SEED_HABITS));
+    visit();
+    localStorage.setItem(OLD_SAMPLE_KEY, JSON.stringify({ move: [YESTERDAY] }));
+    act(() => { window.dispatchEvent(new Event("storage")); });
+    expect(localStorage.getItem(OLD_SAMPLE_KEY)).not.toBe("{}"); // its list has not arrived yet
+    localStorage.setItem(STORAGE_KEY, JSON.stringify([{ ...SEED_HABITS[0], checks: { [YESTERDAY]: true } }, ...SEED_HABITS.slice(1)]));
+    act(() => { window.dispatchEvent(new Event("storage")); });
+    press(button("Clear sample"));
+    expect(saved()[0].checks).toEqual({});
+  });
+
+  it("a day ticked while nothing could be saved is the person's own once saving works", () => {
+    const spy = vi.spyOn(localStorage, "setItem").mockImplementation(() => { throw new DOMException("full", "QuotaExceededError"); });
+    visit();
+    press(button("Last 14 days"));
+    const day = (at: number) => [...host.querySelectorAll('[aria-label^="Move for 20 min, "]')].at(at)!;
+    press(day(-2));
+    press(day(-2));
+    spy.mockRestore();
+    press(day(-3));
+    expect(saved()[0].checks[YESTERDAY]).toBe(true);
+  });
+
   it("keeps the old record for the next visit when the marked list could not be saved", () => {
     const spy = vi.spyOn(localStorage, "setItem").mockImplementation(() => { throw new DOMException("full", "QuotaExceededError"); });
     visit();
     spy.mockRestore();
     expect(localStorage.getItem(OLD_SAMPLE_KEY)).not.toBeNull();
     press(button("Clear sample"));
-    expect(localStorage.getItem(OLD_SAMPLE_KEY)).toBeNull();
+    expect(localStorage.getItem(OLD_SAMPLE_KEY)).toBe("{}");
     // A cleared day the person ticks later is theirs on the next visit too.
     press(button("Last 14 days"));
     press([...host.querySelectorAll('[aria-label^="Move for 20 min, "]')].at(-2)!);

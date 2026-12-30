@@ -246,22 +246,45 @@ export function markOldSample(habits: Habit[], raw: string): Habit[] {
   });
 }
 
-/** Once a list with the marks (or without the sample) is saved, an old record must not mark days again. */
-export function dropOldSample(): void {
+/** The old record, or null when there is none left to move. */
+function oldSample(): string | null {
   try {
-    window.localStorage.removeItem(OLD_SAMPLE_KEY);
+    const raw = window.localStorage.getItem(OLD_SAMPLE_KEY);
+    return raw === MOVED ? null : raw;
   } catch {
-    // Storage is blocked: nothing was saved either.
+    return null; // Storage is blocked: there is no saved record to move.
   }
 }
 
-/** Moves an old sample record into the habit list, once. The record goes only after the marked list is saved. */
-export function moveOldSample(): void {
+/** What a moved record becomes: a tab still on the old version reads it and forgets the days it remembers. */
+const MOVED = "{}";
+
+function retireOldSample(): void {
   try {
-    const storage = window.localStorage;
-    const raw = storage.getItem(OLD_SAMPLE_KEY);
-    if (raw !== null && habitStore.update((habits) => markOldSample(habits, raw))) storage.removeItem(OLD_SAMPLE_KEY);
+    window.localStorage.setItem(OLD_SAMPLE_KEY, MOVED);
   } catch {
-    // Storage is blocked: there is no saved record to move.
+    window.localStorage.removeItem(OLD_SAMPLE_KEY);
   }
+}
+
+/** The record already marked in a list this browser would not save, so days the person ticks since stay theirs. */
+let marked: { raw: string; list: Habit[] } | null = null;
+
+/** Every change to the saved habits. An old record is moved in first and retired once the list with its marks is saved. */
+export function updateHabits(change: (habits: Habit[]) => Habit[]): boolean {
+  const raw = oldSample();
+  const saved = habitStore.update((habits) => {
+    const known = marked !== null && marked.raw === raw && marked.list === habits;
+    return change(raw === null || known ? habits : markOldSample(habits, raw));
+  });
+  marked = raw === null || saved ? null : { raw, list: habitStore.getSnapshot() };
+  if (raw !== null && saved) retireOldSample();
+  return saved;
+}
+
+/** Moves an old record without waiting for a change: on opening, and when a tab on the old version adds a sample. */
+export function moveOldSample(): void {
+  const raw = oldSample();
+  // Nothing to mark yet: the old tab's list may still be on its way. The next change retires a record that fits nothing.
+  if (raw !== null && hasSample(markOldSample(habitStore.getSnapshot(), raw))) updateHabits((habits) => habits);
 }

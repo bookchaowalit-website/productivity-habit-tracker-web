@@ -3,8 +3,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { AppFoot, AppTop, ListButton, Pill, PlusIcon } from "@/components/app-shell";
 import {
-  NAME_MAX, WINDOW_DAYS, addHabit, addSampleHistory, clearSampleHistory, completedOn, hasHistory, dropOldSample, hasSample, moveOldSample, setCheck, currentStreak, dayParts, daysBack, habitStore, hasHabitNamed, longDay, removeHabit,
-  renameHabit, restoreHabit, runDepth, signalsIn, streakLabel, todayStore, type Habit,
+  NAME_MAX, WINDOW_DAYS, addHabit, addSampleHistory, clearSampleHistory, completedOn, hasHistory, hasSample, moveOldSample, setCheck, currentStreak, dayParts, daysBack, habitStore, hasHabitNamed, longDay, removeHabit,
+  renameHabit, restoreHabit, runDepth, signalsIn, streakLabel, todayStore, updateHabits, type Habit,
 } from "@/lib/habits";
 
 type View = "Today" | "History";
@@ -106,7 +106,11 @@ export default function Home() {
     else if (wasComposing.current) newRef.current?.focus();
     wasComposing.current = composing;
   }, [composing]);
-  useEffect(moveOldSample, []);
+  useEffect(() => {
+    moveOldSample();
+    window.addEventListener("storage", moveOldSample);
+    return () => window.removeEventListener("storage", moveOldSample);
+  }, []);
   useEffect(() => { if (removed?.viaKeyboard) undoRef.current?.focus(); }, [removed]);
   useEffect(() => {
     if (renaming || !refocusRename.current) return;
@@ -141,9 +145,7 @@ export default function Home() {
 
   // Every change to the habits goes through here, so a full or blocked storage is said, never silent.
   function save(change: (current: Habit[]) => Habit[]) {
-    const saved = habitStore.update(change);
-    // The list just saved carries the sample marks, so a record that could not be moved on opening is done with.
-    if (saved) dropOldSample();
+    const saved = updateHabits(change);
     setNotice(saved ? "" : SAVE_FAILED);
     return saved;
   }
@@ -151,13 +153,13 @@ export default function Home() {
   function saveOrTakeBack(change: (current: Habit[]) => Habit[], failed: string) {
     let before: Habit[] = [];
     let tried: Habit[] = [];
-    const saved = habitStore.update((current) => {
+    const saved = updateHabits((current) => {
       before = current;
       tried = change(current);
       return tried;
     });
     // Only this tab's unsaved list is taken back: one another tab saved in the meantime stays.
-    if (!saved) habitStore.update((current) => (current === tried ? before : current));
+    if (!saved) updateHabits((current) => (current === tried ? before : current));
     setNotice(saved ? "" : failed);
     return saved;
   }
@@ -221,7 +223,6 @@ export default function Home() {
   }
   function clearSample() {
     const saved = saveOrTakeBack(clearSampleHistory, CLEAR_FAILED);
-    if (saved) dropOldSample();
     setAnnouncement(saved ? "Cleared the sample history." : "");
   }
   function closeRename(habit: Habit) {
