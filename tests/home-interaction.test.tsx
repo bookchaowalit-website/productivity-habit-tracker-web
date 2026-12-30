@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Home from "@/app/page";
-import { SAMPLE_KEY, SEED_HABITS, STORAGE_KEY, dateKey, daysBack, habitStore, sampleStore } from "@/lib/habits";
+import { OLD_SAMPLE_KEY, SAMPLE, SEED_HABITS, STORAGE_KEY, dateKey, daysBack, habitStore } from "@/lib/habits";
 
 // Mounted tests for habits on the App shell: Today ticks, the 14-day grid, composer, remove, undo and focus.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -27,7 +27,6 @@ function type(el: HTMLInputElement, value: string) {
 beforeEach(() => {
   // The store keeps its last value in memory: reset it, then clear what that wrote.
   habitStore.update(() => SEED_HABITS);
-  sampleStore.update(() => null);
   localStorage.clear();
   host = document.createElement("div");
   document.body.append(host);
@@ -62,57 +61,10 @@ describe("sample history", () => {
     expect(button("Try with sample history")).toBeUndefined();
     expect($(".ht-sample")!.textContent).toContain("Sample history — clear it any time");
     expect(host.textContent).toContain("5-day streak");
-    // Stored the same way as real check-ins, never on today.
+    // Stored in the same list as real check-ins, marked as sample, never on today.
     expect(Object.keys(saved()[0].checks)).toHaveLength(11);
     expect(saved()[0].checks[TODAY]).toBeUndefined();
-    expect(saved()[0].checks[YESTERDAY]).toBe(true);
-    expect(JSON.parse(localStorage.getItem(SAMPLE_KEY)!).move).toHaveLength(11);
-    // A real tick made after the sample stays when the sample is cleared.
-    act(() => { $<HTMLInputElement>('[aria-label="Done today: Move for 20 min"]')!.click(); });
-    press(button("Clear sample"));
-    expect($(".ht-sample")).toBeNull();
-    expect(saved()[0].checks).toEqual({ [TODAY]: true });
-    expect(saved()[1].checks).toEqual({});
-    expect($('[role="status"]')!.textContent).toBe("Cleared the sample history.");
-    // Real check-ins exist now, so the sample is not offered again.
-    expect(button("Try with sample history")).toBeUndefined();
-  });
-});
-
-describe("sample history", () => {
-  it("is offered only with no check-ins, fills the same saved list with a labelled sample, and Clear sample takes only it out", () => {
-    press(button("Try with sample history"));
-    expect(button("Try with sample history")).toBeUndefined();
-    expect($(".ht-sample")!.textContent).toContain("Sample history — clear it any time");
-    expect(host.textContent).toContain("5-day streak");
-    // Stored the same way as real check-ins, never on today.
-    expect(Object.keys(saved()[0].checks)).toHaveLength(11);
-    expect(saved()[0].checks[TODAY]).toBeUndefined();
-    expect(saved()[0].checks[YESTERDAY]).toBe(true);
-    expect(JSON.parse(localStorage.getItem(SAMPLE_KEY)!).move).toHaveLength(11);
-    // A real tick made after the sample stays when the sample is cleared.
-    act(() => { $<HTMLInputElement>('[aria-label="Done today: Move for 20 min"]')!.click(); });
-    press(button("Clear sample"));
-    expect($(".ht-sample")).toBeNull();
-    expect(saved()[0].checks).toEqual({ [TODAY]: true });
-    expect(saved()[1].checks).toEqual({});
-    expect($('[role="status"]')!.textContent).toBe("Cleared the sample history.");
-    // Real check-ins exist now, so the sample is not offered again.
-    expect(button("Try with sample history")).toBeUndefined();
-  });
-});
-
-describe("sample history", () => {
-  it("is offered only with no check-ins, fills the same saved list with a labelled sample, and Clear sample takes only it out", () => {
-    press(button("Try with sample history"));
-    expect(button("Try with sample history")).toBeUndefined();
-    expect($(".ht-sample")!.textContent).toContain("Sample history — clear it any time");
-    expect(host.textContent).toContain("5-day streak");
-    // Stored the same way as real check-ins, never on today.
-    expect(Object.keys(saved()[0].checks)).toHaveLength(11);
-    expect(saved()[0].checks[TODAY]).toBeUndefined();
-    expect(saved()[0].checks[YESTERDAY]).toBe(true);
-    expect(JSON.parse(localStorage.getItem(SAMPLE_KEY)!).move).toHaveLength(11);
+    expect(saved()[0].checks[YESTERDAY]).toBe(SAMPLE);
     // A real tick made after the sample stays when the sample is cleared.
     act(() => { $<HTMLInputElement>('[aria-label="Done today: Move for 20 min"]')!.click(); });
     press(button("Clear sample"));
@@ -126,171 +78,94 @@ describe("sample history", () => {
 });
 
 describe("Clear sample never removes a check-in the person made", () => {
-  it("adds no sample, and keeps no record of one, when another tab saves a check-in while it is being added", () => {
-    const real = SEED_HABITS.map((habit, index) => (index === 0 ? { ...habit, checks: { [YESTERDAY]: true } } : habit));
+  const yesterday = () => [...host.querySelectorAll<HTMLButtonElement>('[aria-label^="Move for 20 min, "]')].at(-2)!;
+  const real = SEED_HABITS.map((habit, index) => (index === 0 ? { ...habit, checks: { [YESTERDAY]: true } } : habit));
+  /** The browser refuses every write; `meanwhile` is what another tab saves just before the first one. */
+  function refuse(meanwhile?: string) {
     const write = Storage.prototype.setItem;
-    let otherTab = true;
-    const spy = vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
-      write.call(localStorage, key, value);
-      if (key !== SAMPLE_KEY || !otherTab) return;
-      otherTab = false;
-      write.call(localStorage, STORAGE_KEY, JSON.stringify(real));
-    });
-    press(button("Try with sample history"));
-    spy.mockRestore();
-    expect(button("Clear sample")).toBeUndefined();
-    expect(saved()[0].checks).toEqual({ [YESTERDAY]: true });
-  });
-
-  it("keeps a day ticked again after a clear that could not be saved", () => {
-    press(button("Try with sample history"));
-    const write = Storage.prototype.setItem;
-    const spy = vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
-      if (key === STORAGE_KEY) throw new DOMException("full", "QuotaExceededError");
-      write.call(localStorage, key, value);
-    });
-    press(button("Clear sample"));
-    spy.mockRestore();
-    // The sample's ticks are off the screen, so yesterday is the person's to tick.
-    press(button("Last 14 days"));
-    const yesterday = () => [...host.querySelectorAll<HTMLButtonElement>('[aria-label^="Move for 20 min, "]')].at(-2)!;
-    expect(yesterday().getAttribute("aria-pressed")).toBe("false");
-    press(yesterday());
-    press(button("Clear sample"));
-    expect(saved()[0].checks).toEqual({ [YESTERDAY]: true });
-  });
-
-  it("keeps a day ticked again after its untick could not be taken off the sample record", () => {
-    press(button("Try with sample history"));
-    press(button("Last 14 days"));
-    const yesterday = () => [...host.querySelectorAll<HTMLButtonElement>('[aria-label^="Move for 20 min, "]')].at(-2)!;
-    const write = Storage.prototype.setItem;
-    const spy = vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
-      if (key === SAMPLE_KEY) throw new DOMException("full", "QuotaExceededError");
-      write.call(localStorage, key, value);
-    });
-    press(yesterday());
-    spy.mockRestore();
-    press(yesterday());
-    expect(JSON.parse(localStorage.getItem(SAMPLE_KEY)!).move).not.toContain(YESTERDAY);
-    press(button("Clear sample"));
-    expect(saved()[0].checks).toEqual({ [YESTERDAY]: true });
-  });
-
-  it("leaves another tab's check-in alone when it is saved between a refused sample write and taking it back", () => {
-    const real = SEED_HABITS.map((habit, index) => (index === 0 ? { ...habit, checks: { [YESTERDAY]: true } } : habit));
-    const write = Storage.prototype.setItem;
-    let otherTab = true;
-    const spy = vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
-      if (key !== STORAGE_KEY || !otherTab) return write.call(localStorage, key, value);
-      otherTab = false;
-      write.call(localStorage, STORAGE_KEY, JSON.stringify(real));
+    return vi.spyOn(localStorage, "setItem").mockImplementation(() => {
+      if (meanwhile) write.call(localStorage, STORAGE_KEY, meanwhile);
+      meanwhile = undefined;
       throw new DOMException("full", "QuotaExceededError");
     });
+  }
+
+  it("keeps a sample day that was unticked and ticked again", () => {
     press(button("Try with sample history"));
-    spy.mockRestore();
+    press(button("Last 14 days"));
+    press(yesterday());
+    press(yesterday());
+    press(button("Clear sample"));
     expect(saved()[0].checks).toEqual({ [YESTERDAY]: true });
   });
 
-  it("keeps another tab's sample record when that tab adds its sample first", () => {
-    const theirs = JSON.stringify({ move: [YESTERDAY] });
-    const real = SEED_HABITS.map((habit, index) => (index === 0 ? { ...habit, checks: { [YESTERDAY]: true } } : habit));
-    const read = Storage.prototype.getItem;
-    let otherTab = true;
-    // The other tab finishes just before this one reads the record it is about to replace.
-    const spy = vi.spyOn(localStorage, "getItem").mockImplementation((key) => {
-      if (key === SAMPLE_KEY && otherTab) {
-        otherTab = false;
-        localStorage.setItem(SAMPLE_KEY, theirs);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(real));
-      }
-      return read.call(localStorage, key);
-    });
+  it("adds no sample when another tab saved a check-in before this screen caught up", () => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(real));
     press(button("Try with sample history"));
-    spy.mockRestore();
-    expect(localStorage.getItem(SAMPLE_KEY)).toBe(theirs);
+    expect(saved()).toEqual(real);
+    expect(button("Clear sample")).toBeUndefined();
   });
 
-  it("does not bring back a sample record another tab cleared while this one was adding", () => {
-    localStorage.setItem(SAMPLE_KEY, JSON.stringify({ move: [YESTERDAY] }));
-    const real = SEED_HABITS.map((habit, index) => (index === 0 ? { ...habit, checks: { [YESTERDAY]: true } } : habit));
-    // The record is there before this tab's screen catches up, so the offer is still showing.
-    const write = Storage.prototype.setItem;
-    let otherTab = true;
-    const spy = vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
-      write.call(localStorage, key, value);
-      if (key !== SAMPLE_KEY || !otherTab) return;
-      otherTab = false;
-      write.call(localStorage, SAMPLE_KEY, "null");
-      write.call(localStorage, STORAGE_KEY, JSON.stringify(real));
-    });
+  it("clears only sample days from the latest list, with another tab's check-in in it", () => {
+    press(button("Try with sample history"));
+    const theirs = saved();
+    theirs[1].checks[TODAY] = true;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(theirs));
+    press(button("Clear sample"));
+    expect(saved().map((habit: { checks: object }) => habit.checks)).toEqual([{}, { [TODAY]: true }, {}]);
+  });
+
+  it("a sample that could not be saved is taken back, and another tab's check-in stays", () => {
+    const spy = refuse(JSON.stringify(real));
     press(button("Try with sample history"));
     spy.mockRestore();
-    expect(localStorage.getItem(SAMPLE_KEY)).toBe("null");
+    expect(host.textContent).toContain("Could not add the sample");
+    expect(button("Clear sample")).toBeUndefined();
+    expect(saved()).toEqual(real);
+  });
+
+  it("a clear that could not be saved leaves the sample and its button; the next one works", () => {
+    press(button("Try with sample history"));
+    const spy = refuse();
+    press(button("Clear sample"));
+    spy.mockRestore();
+    expect(host.textContent).toContain("the sample is still here");
+    expect(host.textContent).toContain("5-day streak");
+    press(button("Clear sample"));
+    expect(saved().every((habit: { checks: object }) => !Object.keys(habit.checks).length)).toBe(true);
+  });
+
+  it("Undo brings a removed habit's sample days back as sample", () => {
+    press(button("Try with sample history"));
+    press($('[aria-label="Remove Move for 20 min"]')!);
+    press(button("Clear sample"));
+    press(button("Undo"));
+    expect(saved()[0].checks[YESTERDAY]).toBe(SAMPLE);
+    press(button("Clear sample"));
+    expect(saved()[0].checks).toEqual({});
   });
 });
 
-describe("sample record and storage that refuses writes", () => {
-  const yesterday = () => [...host.querySelectorAll<HTMLButtonElement>('[aria-label^="Move for 20 min, "]')].at(-2)!;
-  const marked = () => JSON.parse(localStorage.getItem(SAMPLE_KEY)!).move as string[];
-  function refuse(refused: string) {
-    const write = Storage.prototype.setItem;
-    return vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
-      if (key === refused) throw new DOMException("full", "QuotaExceededError");
-      write.call(localStorage, key, value);
-    });
-  }
+describe("a sample saved before 2026-12-30, with its days in a separate record", () => {
+  const visit = () => { act(() => root.unmount()); root = createRoot(host); act(() => root.render(<Home />)); };
   beforeEach(() => {
-    press(button("Try with sample history"));
-    press(button("Last 14 days"));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(SEED_HABITS.map((habit, index) => (index === 0 ? { ...habit, checks: { [YESTERDAY]: true, [TODAY]: true } } : habit))));
+    localStorage.setItem(OLD_SAMPLE_KEY, JSON.stringify({ move: [YESTERDAY] }));
   });
 
-  it("does not save a tick the sample record would still claim", () => {
-    const spy = refuse(SAMPLE_KEY);
-    press(yesterday());
-    press(yesterday());
-    spy.mockRestore();
-    expect(yesterday().getAttribute("aria-pressed")).toBe("false");
-    expect(saved()[0].checks[YESTERDAY]).toBeFalsy();
-    expect(host.textContent).toContain("Nothing was changed");
+  it("still clears only the sample, and the old record is gone", () => {
+    visit();
+    expect(localStorage.getItem(OLD_SAMPLE_KEY)).toBeNull();
+    press(button("Clear sample"));
+    expect(saved()[0].checks).toEqual({ [TODAY]: true });
   });
 
-  it("keeps the sample record when an untick could not be saved", () => {
-    const spy = refuse(STORAGE_KEY);
-    press(yesterday());
+  it("keeps the old record for the next visit when the marked list could not be saved", () => {
+    const spy = vi.spyOn(localStorage, "setItem").mockImplementation(() => { throw new DOMException("full", "QuotaExceededError"); });
+    visit();
     spy.mockRestore();
-    expect(marked()).toContain(YESTERDAY);
-  });
-});
-
-describe("another tab clears the sample while this one adds it", () => {
-  it("does not restore the record cleared after the ticks were saved", () => {
-    const write = Storage.prototype.setItem;
-    let otherTab = true;
-    const spy = vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
-      write.call(localStorage, key, value);
-      if (key !== STORAGE_KEY || !otherTab) return;
-      otherTab = false;
-      write.call(localStorage, STORAGE_KEY, JSON.stringify(SEED_HABITS));
-      write.call(localStorage, SAMPLE_KEY, "null");
-    });
-    press(button("Try with sample history"));
-    spy.mockRestore();
-    expect(localStorage.getItem(SAMPLE_KEY)).toBe("null");
-  });
-
-  it("still records the ticks it saved after the other tab's clear", () => {
-    const write = Storage.prototype.setItem;
-    let otherTab = true;
-    const spy = vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
-      write.call(localStorage, key, value);
-      if (key !== SAMPLE_KEY || !otherTab) return;
-      otherTab = false;
-      write.call(localStorage, SAMPLE_KEY, "null");
-    });
-    press(button("Try with sample history"));
-    spy.mockRestore();
-    expect(JSON.parse(localStorage.getItem(SAMPLE_KEY)!).move.length).toBeGreaterThan(0);
+    expect(localStorage.getItem(OLD_SAMPLE_KEY)).not.toBeNull();
+    expect(button("Clear sample")).toBeDefined();
   });
 });
 

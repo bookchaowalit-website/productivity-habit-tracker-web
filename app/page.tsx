@@ -3,17 +3,16 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { AppFoot, AppTop, ListButton, Pill, PlusIcon } from "@/components/app-shell";
 import {
-  NAME_MAX, WINDOW_DAYS, addHabit, addSampleHistory, clearSampleHistory, completedOn, hasHistory, sampleStore, currentStreak, dayParts, daysBack, habitStore, hasHabitNamed, longDay, removeHabit,
-  renameHabit, restoreHabit, runDepth, signalsIn, streakLabel, todayStore, toggleCheck, type Habit,
+  NAME_MAX, WINDOW_DAYS, addHabit, addSampleHistory, clearSampleHistory, completedOn, hasHistory, hasSample, moveOldSample, setCheck, currentStreak, dayParts, daysBack, habitStore, hasHabitNamed, longDay, removeHabit,
+  renameHabit, restoreHabit, runDepth, signalsIn, streakLabel, todayStore, type Habit,
 } from "@/lib/habits";
 
 type View = "Today" | "History";
 type RemovedEntry = { habit: Habit; beforeId: string | null; afterId: string | null; index: number };
 type RemovedBatch = { items: RemovedEntry[]; viaKeyboard: boolean };
 const SAVE_FAILED = "Could not save: this browser’s storage is full or blocked. Your change shows now but will be lost when you close this page. Free some space, then change something again.";
-const TICK_FAILED = "Could not save: this browser’s storage is full or blocked, so that sample day could not be made yours. Nothing was changed. Free some space, then try again.";
+const CLEAR_FAILED = "Could not save: this browser’s storage is full or blocked, so the sample is still here. Free some space, then try again.";
 const SAMPLE_FAILED = "Could not add the sample: this browser’s storage is full or blocked. Nothing was added.";
-const anyTicked = (habits: Habit[], marks: Record<string, string[]>) => habits.some((habit) => marks[habit.id]?.some((day) => habit.checks[day]));
 const removedLabel = (items: RemovedEntry[]) => (items.length === 1 ? `Removed “${items[0].habit.name}”` : `Removed ${items.length} habits`);
 
 // randomUUID only exists in secure contexts (HTTPS/localhost) and newer browsers.
@@ -71,7 +70,7 @@ export default function Home() {
   // "" on the server and in the static build: anything that depends on the visitor's today renders after hydration.
   const today = useSyncExternalStore(todayStore.subscribe, todayStore.getSnapshot, todayStore.getServerSnapshot);
   const habits = useSyncExternalStore(habitStore.subscribe, habitStore.getSnapshot, habitStore.getServerSnapshot);
-  const sample = useSyncExternalStore(sampleStore.subscribe, sampleStore.getSnapshot, sampleStore.getServerSnapshot);
+  const sample = hasSample(habits);
   const days = useMemo(() => (today ? daysBack(WINDOW_DAYS, today) : []), [today]);
   // Format each day once per window, shared by every habit card (not 14 × habits calls per render).
   const dayLabels = useMemo(() => days.map((key) => ({ key, ...dayParts(key), long: longDay(key) })), [days]);
@@ -107,6 +106,7 @@ export default function Home() {
     else if (wasComposing.current) newRef.current?.focus();
     wasComposing.current = composing;
   }, [composing]);
+  useEffect(moveOldSample, []);
   useEffect(() => { if (removed?.viaKeyboard) undoRef.current?.focus(); }, [removed]);
   useEffect(() => {
     if (renaming || !refocusRename.current) return;
@@ -145,6 +145,20 @@ export default function Home() {
     setNotice(saved ? "" : SAVE_FAILED);
     return saved;
   }
+  /** Like `save`, but all or nothing: a change the browser would not save is taken off the screen again. */
+  function saveOrTakeBack(change: (current: Habit[]) => Habit[], failed: string) {
+    let before: Habit[] = [];
+    let tried: Habit[] = [];
+    const saved = habitStore.update((current) => {
+      before = current;
+      tried = change(current);
+      return tried;
+    });
+    // Only this tab's unsaved list is taken back: one another tab saved in the meantime stays.
+    if (!saved) habitStore.update((current) => (current === tried ? before : current));
+    setNotice(saved ? "" : failed);
+    return saved;
+  }
   function closeComposer() {
     setComposing(false);
     setName("");
@@ -171,30 +185,12 @@ export default function Home() {
   // `done` is the state the person chose from what the screen showed, so a tick another tab already saved is kept, not
   // flipped back off; the announcement reads what was actually saved.
   function setDone(habit: Habit, day: string, done: boolean) {
-    // A day the person touches is theirs from now on: Clear sample must not take it, even after a clear that failed.
-    // Filtered from the latest record, so one another tab just cleared is not brought back.
-    const record = sampleStore.getSnapshot();
-    const marked = record?.[habit.id]?.includes(day) ?? false;
-    let unmarked = record;
-    const markAgain = () => sampleStore.update((latest) => (latest === unmarked ? record : latest));
-    if (marked && !sampleStore.update((latest) => (unmarked = latest?.[habit.id] ? { ...latest, [habit.id]: latest[habit.id].filter((key) => key !== day) } : latest))) {
-      markAgain();
-      // A tick saved while the record still names it as sample would be deleted by Clear sample, so it is refused.
-      if (done) {
-        setNotice(TICK_FAILED);
-        setAnnouncement("");
-        return;
-      }
-    }
     let saved: boolean | null = null;
-    const stored = save((current) => {
-      const latest = current.find((entry) => entry.id === habit.id);
-      if (!latest) return current;
+    save((current) => {
+      if (!current.some((entry) => entry.id === habit.id)) return current;
       saved = done;
-      return Boolean(latest.checks[day]) === done ? current : toggleCheck(current, habit.id, day);
+      return setCheck(current, habit.id, day, done);
     });
-    // An untick that was not saved leaves the sample tick in storage: Clear sample must still know it.
-    if (marked && !done && !stored) markAgain();
     setAnnouncement(saved === null ? `“${habit.name}” was removed in another tab.` : `${habit.name}: ${saved ? "done" : "not done"} on ${longDay(day)}.`);
   }
   function remove(habit: Habit, viaKeyboard: boolean) {
@@ -211,54 +207,19 @@ export default function Home() {
     setRemoved({ items, viaKeyboard });
     setAnnouncement(`${removedLabel(items)}. Undo is available for a few seconds.`);
   }
-  // Sample history goes into the same saved list; the separate sample record lets Clear sample remove only its days.
+  // The sample is one write to the same saved list, each day marked as sample, so it is there whole or not at all.
   function trySample() {
-    const day = todayStore.getSnapshot();
-    const planned = addSampleHistory(habitStore.getSnapshot(), day);
-    if (!Object.keys(planned.marks).length) {
-      setAnnouncement("You already have check-ins, so no sample was added.");
-      return;
-    }
-    // The sample is two saved entries, and storage can fill up between them. The marks go first, so sample ticks are
-    // never saved without the record Clear sample needs; if either write fails, both are taken back.
-    let previousMarks = null as ReturnType<typeof sampleStore.getSnapshot>;
-    let added = sampleStore.update((latest) => {
-      previousMarks = latest;
-      return planned.marks;
-    });
-    // The marks end up naming only what was really added: nothing when another tab saved a check-in in between.
-    let marks = planned.marks;
-    if (added) {
-      let before: Habit[] = [];
-      let tried: Habit[] = [];
-      added = habitStore.update((current) => {
-        const applied = addSampleHistory(current, day);
-        marks = applied.marks;
-        before = current;
-        tried = applied.habits;
-        return tried;
-      });
-      // Take back only this tab's unsaved list: one another tab saved in the meantime holds no sample of ours.
-      if (!added) habitStore.update((current) => (current === tried ? before : current));
-    }
-    const kept = added && Object.keys(marks).length > 0;
-    // Nothing added: put the record back as it was, so another tab's sample keeps its Clear sample. A record another
-    // tab has changed since this one wrote it (cleared, say) is left as it is.
-    // Another tab that changed the record since has the last word. Only a record it cleared before these ticks were
-    // saved is written again, so they can still be cleared.
-    sampleStore.update((latest) => {
-      if (latest === planned.marks) return kept ? marks : previousMarks;
-      return latest === null && kept && anyTicked(habitStore.getSnapshot(), marks) ? marks : latest;
-    });
-    setNotice(added ? "" : SAMPLE_FAILED);
-    setAnnouncement(!added ? "" : kept ? "Filled in a sample history for the last two weeks. Clear sample takes it out." : "You already have check-ins, so no sample was added.");
+    let added = false;
+    const saved = saveOrTakeBack((current) => {
+      const next = addSampleHistory(current, todayStore.getSnapshot());
+      added = next !== current;
+      return next;
+    }, SAMPLE_FAILED);
+    setAnnouncement(!saved ? "" : added ? "Filled in a sample history for the last two weeks. Clear sample takes it out." : "You already have check-ins, so no sample was added.");
   }
   function clearSample() {
-    const marks = sampleStore.getSnapshot();
-    // The marks stay until the cleared list is really saved, so Clear sample is still there to press again.
-    if (marks && !save((current) => clearSampleHistory(current, marks))) return;
-    sampleStore.update(() => null);
-    setAnnouncement("Cleared the sample history.");
+    const saved = saveOrTakeBack(clearSampleHistory, CLEAR_FAILED);
+    setAnnouncement(saved ? "Cleared the sample history." : "");
   }
   function closeRename(habit: Habit) {
     refocusRename.current = habit.id;

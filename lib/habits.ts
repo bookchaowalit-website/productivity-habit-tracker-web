@@ -1,7 +1,10 @@
 // Habit patchbay: dates, streaks, lane edits and the browser-local store. Pure apart from the two stores at the end.
 import { browserStorage, createLocalStore } from "@/lib/local-store";
 
-export type Habit = { id: string; name: string; checks: Record<string, boolean> };
+/** A day the sample history ticked, not the person. Saved as 1, so one write carries the tick and whose it is. */
+export const SAMPLE = 1;
+export type Checks = Record<string, boolean | typeof SAMPLE>;
+export type Habit = { id: string; name: string; checks: Checks };
 
 export const STORAGE_KEY = "habit-tracker-v2";
 export const WINDOW_DAYS = 14;
@@ -36,7 +39,7 @@ export function daysBack(count: number, today: string): string[] {
  * Consecutive checked days ending today. An unchecked today does not break the streak yet: the day is not over,
  * so counting starts from yesterday.
  */
-export function currentStreak(checks: Record<string, boolean>, today: string): number {
+export function currentStreak(checks: Checks, today: string): number {
   let day = checks[today] ? today : shift(today, -1);
   let total = 0;
   while (checks[day] && total < 3650) {
@@ -54,12 +57,13 @@ export function signalsIn(habits: Habit[], days: string[]): number {
   return habits.reduce((total, habit) => total + days.filter((day) => habit.checks[day]).length, 0);
 }
 
-export function toggleCheck(habits: Habit[], id: string, day: string): Habit[] {
+/** Ticks or unticks a day for the person. A tick on a sample day makes that day theirs. */
+export function setCheck(habits: Habit[], id: string, day: string, done: boolean): Habit[] {
   return habits.map((habit) => {
-    if (habit.id !== id) return habit;
+    if (habit.id !== id || (done ? habit.checks[day] === true : !habit.checks[day])) return habit;
     const checks = { ...habit.checks };
-    if (checks[day]) delete checks[day];
-    else checks[day] = true;
+    if (done) checks[day] = true;
+    else delete checks[day];
     return { ...habit, checks };
   });
 }
@@ -97,9 +101,9 @@ function toHabit(value: unknown): Habit | null {
   if (typeof value !== "object" || value === null) return null;
   const entry = value as Record<string, unknown>;
   if (typeof entry.id !== "string" || typeof entry.name !== "string") return null;
-  const checks: Record<string, boolean> = {};
+  const checks: Checks = {};
   if (typeof entry.checks === "object" && entry.checks !== null) {
-    for (const [day, done] of Object.entries(entry.checks)) if (KEY.test(day) && done === true) checks[day] = true;
+    for (const [day, done] of Object.entries(entry.checks)) if (KEY.test(day) && (done === true || done === SAMPLE)) checks[day] = done;
   }
   return { id: entry.id, name: entry.name, checks };
 }
@@ -178,7 +182,7 @@ export function dayParts(key: string): { weekday: string; day: number } {
  * How deep a checked day sits in its run, for the graded tint in the 14-day grid: 1 for the first day of a run, up to
  * `cap` for the fourth day in a row and after. 0 when the day is not checked.
  */
-export function runDepth(checks: Record<string, boolean>, day: string, cap = 4): number {
+export function runDepth(checks: Checks, day: string, cap = 4): number {
   let depth = 0;
   let cursor = day;
   while (checks[cursor] && depth < cap) {
@@ -193,11 +197,9 @@ export function streakLabel(days: number): string {
 }
 
 /**
- * Sample history for a first look: kept in the same habit list as real check-ins, while SAMPLE_KEY remembers exactly
- * which days it added, so Clear sample takes back only those. Offered only while no habit has a single check-in.
+ * Sample history for a first look: kept in the same habit list as real check-ins, each day marked SAMPLE, so Clear
+ * sample takes back only those. Offered only while no habit has a single check-in.
  */
-export const SAMPLE_KEY = "habit-tracker-sample-v1";
-export type SampleMarks = Record<string, string[]>;
 // One row per lane (repeating), oldest day first, ending yesterday: today stays the visitor's own to tick.
 const SAMPLE_PATTERNS = ["1101111011111", "1010110110111", "0110011101101"];
 
@@ -205,48 +207,52 @@ export function hasHistory(habits: Habit[]): boolean {
   return habits.some((habit) => Object.keys(habit.checks).length > 0);
 }
 
-/** Ticks the sample days on every lane and returns the days it added; a list with real check-ins is left alone. */
-export function addSampleHistory(habits: Habit[], today: string): { habits: Habit[]; marks: SampleMarks } {
-  if (hasHistory(habits)) return { habits, marks: {} };
+export function hasSample(habits: Habit[]): boolean {
+  return habits.some((habit) => Object.values(habit.checks).includes(SAMPLE));
+}
+
+/** Ticks the sample days on every lane; a list with real check-ins is left alone (same array back). */
+export function addSampleHistory(habits: Habit[], today: string): Habit[] {
+  if (hasHistory(habits)) return habits;
   const window = daysBack(SAMPLE_PATTERNS[0].length + 1, today).slice(0, -1);
-  const marks: SampleMarks = {};
-  const next = habits.map((habit, index) => {
+  return habits.map((habit, index) => {
     const pattern = SAMPLE_PATTERNS[index % SAMPLE_PATTERNS.length];
-    const days = window.filter((_, day) => pattern[day] === "1");
-    marks[habit.id] = days;
-    return { ...habit, checks: Object.fromEntries(days.map((day) => [day, true])) };
-  });
-  return { habits: next, marks };
-}
-
-/** Removes only the sample days; check-ins made since (today's ticks, new habits) stay. */
-export function clearSampleHistory(habits: Habit[], marks: SampleMarks): Habit[] {
-  return habits.map((habit) => {
-    const days = marks[habit.id];
-    if (!days?.length) return habit;
-    const checks = { ...habit.checks };
-    for (const day of days) delete checks[day];
-    return { ...habit, checks };
+    return { ...habit, checks: Object.fromEntries(window.filter((_, day) => pattern[day] === "1").map((day) => [day, SAMPLE])) };
   });
 }
 
-export function parseSample(raw: string | null): SampleMarks | null {
-  if (!raw) return null;
+/** Removes only the sample days; every check-in the person made stays. */
+export function clearSampleHistory(habits: Habit[]): Habit[] {
+  return habits.map((habit) => ({ ...habit, checks: Object.fromEntries(Object.entries(habit.checks).filter(([, done]) => done !== SAMPLE)) }));
+}
+
+/** Until 2026-12-30 the sample days were listed in this separate record. */
+export const OLD_SAMPLE_KEY = "habit-tracker-sample-v1";
+
+/** Marks the days an old record lists as sample; bad entries and days no longer ticked are ignored. */
+export function markOldSample(habits: Habit[], raw: string): Habit[] {
+  let record: unknown;
   try {
-    const value: unknown = JSON.parse(raw);
-    if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
-    const marks: SampleMarks = {};
-    for (const [id, days] of Object.entries(value)) if (Array.isArray(days)) marks[id] = days.filter((day): day is string => typeof day === "string" && KEY.test(day));
-    return marks;
+    record = JSON.parse(raw);
   } catch {
-    return null;
+    return habits;
+  }
+  if (typeof record !== "object" || record === null) return habits;
+  const marks = new Map<string, unknown>(Object.entries(record));
+  return habits.map((habit) => {
+    const days = marks.get(habit.id);
+    if (!Array.isArray(days)) return habit;
+    return { ...habit, checks: Object.fromEntries(Object.entries(habit.checks).map(([day, done]) => [day, done && days.includes(day) ? SAMPLE : done])) };
+  });
+}
+
+/** Moves an old sample record into the habit list, once. The record goes only after the marked list is saved. */
+export function moveOldSample(): void {
+  try {
+    const storage = window.localStorage;
+    const raw = storage.getItem(OLD_SAMPLE_KEY);
+    if (raw !== null && habitStore.update((habits) => markOldSample(habits, raw))) storage.removeItem(OLD_SAMPLE_KEY);
+  } catch {
+    // Storage is blocked: there is no saved record to move.
   }
 }
-
-export const sampleStore = createLocalStore<SampleMarks | null>({
-  key: SAMPLE_KEY,
-  fallback: null,
-  parse: parseSample,
-  serialize: (marks) => JSON.stringify(marks),
-  getStorage: browserStorage,
-});
