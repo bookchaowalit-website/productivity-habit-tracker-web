@@ -28,6 +28,8 @@ describe("MCP route", () => {
     expect(bad.error.code).toBe(-32602);
     expect(bad.id).toBe(3);
     expect((await call(4, "streak", { checked: [], today: "today" })).error.code).toBe(-32602);
+    expect((await call(8, "streak", { checked: ["2026-02-30"], today: "2026-10-23" })).error.code).toBe(-32602);
+    expect((await call(9, "streak", { checked: ["2028-02-29"], today: "2028-02-29" })).result.streak).toBe(1);
   });
 
   it("rejects an unknown tool, an unknown method and malformed JSON", async () => {

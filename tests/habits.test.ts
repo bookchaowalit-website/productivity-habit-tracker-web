@@ -79,9 +79,10 @@ describe("parseHabits", () => {
 
   it("drops bad lanes and ignores bad check keys instead of crashing", () => {
     const raw = JSON.stringify([
-      { id: "a", name: "Ok", checks: { "2026-10-23": true, nope: true, "2026-10-22": "yes" } },
+      { id: "a", name: "Ok", checks: { "2026-10-23": true, nope: true, "2026-10-22": "yes", "2026-02-30": true } },
       { id: "b", name: "No checks" },
       { name: "No id" },
+      { id: "c", name: "  " },
       7,
     ]);
     expect(parseHabits(raw)).toEqual([

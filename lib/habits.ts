@@ -93,13 +93,20 @@ export function removeHabit(habits: Habit[], id: string): Habit[] {
 
 const KEY = /^\d{4}-\d{2}-\d{2}$/;
 
+/** A day that exists, written YYYY-MM-DD; 2026-02-30 is not one. */
+export function isDay(text: string): boolean {
+  if (!KEY.test(text) || text < "1000") return false; // Date reads years below 100 as 19xx
+  const date = new Date(`${text}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(text);
+}
+
 function toHabit(value: unknown): Habit | null {
   if (typeof value !== "object" || value === null) return null;
   const entry = value as Record<string, unknown>;
-  if (typeof entry.id !== "string" || typeof entry.name !== "string") return null;
+  if (typeof entry.id !== "string" || !entry.id || typeof entry.name !== "string" || !entry.name.trim()) return null;
   const checks: Record<string, boolean> = {};
   if (typeof entry.checks === "object" && entry.checks !== null) {
-    for (const [day, done] of Object.entries(entry.checks)) if (KEY.test(day) && done === true) checks[day] = true;
+    for (const [day, done] of Object.entries(entry.checks)) if (isDay(day) && done === true) checks[day] = true;
   }
   return { id: entry.id, name: entry.name, checks };
 }

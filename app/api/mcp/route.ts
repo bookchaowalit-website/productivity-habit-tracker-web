@@ -1,12 +1,10 @@
 import { NextResponse } from "next/server";
-import { SEED_HABITS, currentStreak } from "@/lib/habits";
+import { SEED_HABITS, currentStreak, isDay } from "@/lib/habits";
 
 // Stateless JSON-RPC MCP endpoint. Habit checks live only in each visitor's browser, so the server knows the starter
 // lanes and the streak rule, nothing else: no tool can read or change anyone's habits.
 
 type RpcRequest = { id?: number | string | null; method?: string; params?: { name?: string; arguments?: Record<string, unknown> } };
-
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 const TOOLS = [
   { name: "get_starter_lanes", description: "The three starter habit lanes a new visitor sees", inputSchema: { type: "object", properties: {} } },
@@ -33,8 +31,8 @@ function callTool(name: string | undefined, args: Record<string, unknown> = {}) 
       return { lanes: SEED_HABITS.map(({ id, name: label }) => ({ id, name: label })) };
     case "streak": {
       const { checked, today } = args;
-      if (typeof today !== "string" || !DAY.test(today)) throw new RpcError(-32602, "today must be YYYY-MM-DD");
-      if (!Array.isArray(checked) || !checked.every((day) => typeof day === "string" && DAY.test(day))) {
+      if (typeof today !== "string" || !isDay(today)) throw new RpcError(-32602, "today must be YYYY-MM-DD");
+      if (!Array.isArray(checked) || !checked.every((day) => typeof day === "string" && isDay(day))) {
         throw new RpcError(-32602, "checked must be a list of YYYY-MM-DD days");
       }
       const checks = Object.fromEntries((checked as string[]).map((day) => [day, true]));
