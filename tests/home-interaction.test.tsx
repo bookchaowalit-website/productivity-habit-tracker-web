@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Home from "@/app/page";
-import { SAMPLE_KEY, SEED_HABITS, STORAGE_KEY, dateKey, daysBack, habitStore } from "@/lib/habits";
+import { SAMPLE_KEY, SEED_HABITS, STORAGE_KEY, addSampleHistory, dateKey, daysBack, habitStore } from "@/lib/habits";
 
 // Mounted tests for habits on the App shell: Today ticks, the 14-day grid, composer, remove, undo and focus.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -130,21 +130,42 @@ describe("sample history that meets another tab or full storage", () => {
     expect(localStorage.getItem(SAMPLE_KEY)).toBeNull();
   });
 
-  it.each([true, false])("keeps a check-in another tab saves while the sample record is written (record refused: %s)", (refused) => {
+  /** Another tab saves `list` (and its own sample record) just before this one writes the sample record. */
+  function addWhileAnotherTabSaves(list: unknown, refused = false, record?: string) {
     const write = Storage.prototype.setItem;
     let meanwhile = true;
     const spy = vi.spyOn(localStorage, "setItem").mockImplementation((key, value) => {
       if (key === SAMPLE_KEY && meanwhile) {
         meanwhile = false;
-        write.call(localStorage, STORAGE_KEY, JSON.stringify(real));
+        write.call(localStorage, STORAGE_KEY, JSON.stringify(list));
+        if (record) write.call(localStorage, SAMPLE_KEY, record);
       }
       if (key === SAMPLE_KEY && refused) throw new DOMException("full", "QuotaExceededError");
       write.call(localStorage, key, value);
     });
     press(button("Try with sample history"));
     spy.mockRestore();
+  }
+
+  it.each([true, false])("keeps a check-in another tab saves while the sample record is written (record refused: %s)", (refused) => {
+    addWhileAnotherTabSaves(real, refused);
     expect(saved()).toEqual(real);
     expect(button("Clear sample")).toBeUndefined();
+  });
+
+  it.each([true, false])("keeps the record of a sample another tab adds at the same moment (own record refused: %s)", (refused) => {
+    const { habits, marks } = addSampleHistory(SEED_HABITS, TODAY);
+    addWhileAnotherTabSaves(habits, refused, JSON.stringify(marks));
+    expect(saved()).toEqual(habits);
+    press(button("Clear sample"));
+    expect(saved()).toEqual(SEED_HABITS);
+  });
+
+  it("adds no sample and keeps no record when another tab removes the last habit meanwhile", () => {
+    addWhileAnotherTabSaves([]);
+    expect(saved()).toEqual([]);
+    expect(button("Clear sample")).toBeUndefined();
+    expect($('[role="status"]')!.textContent).toContain("No sample was added");
   });
 
   it("stops offering Clear sample when another tab removed the record", () => {

@@ -204,7 +204,7 @@ export default function Home() {
     // alone, and a saved one is followed by a fresh read, so a check-in another tab just saved is never lost.
     let kept = !wanted || sampleStore.update(() => marks);
     const saved = !wanted || !kept || habitStore.update((current) => {
-      if (hasHistory(current)) return current;
+      if (hasHistory(current) || !current.some((habit) => marks[habit.id])) return current;
       before = current;
       // Only the days in the record, also when another tab has just added a habit.
       filled = current.map((habit) => (marks[habit.id] ? { ...habit, checks: Object.fromEntries(marks[habit.id].map((day) => [day, true])) } : habit));
@@ -215,10 +215,13 @@ export default function Home() {
       // Only this tab's own list is taken back: one another tab saved in the meantime stays.
       habitStore.update((current) => (current === filled ? before : current));
     }
-    // No sample went in, so its record must not claim another tab's check-ins.
-    if (!kept || (wanted && !filled)) dropSampleRecord();
+    // No sample went in, so its record must not claim another tab's check-ins. But when another tab put the same sample
+    // in at the same moment, the record is what clears it: that one stays.
+    const latest = habitStore.getSnapshot();
+    const theirs = latest.some((habit) => marks[habit.id]?.every((day) => habit.checks[day]));
+    if ((!kept || (wanted && !filled)) && !theirs) dropSampleRecord();
     setNotice(kept ? "" : SAMPLE_FAILED);
-    setAnnouncement(!kept ? "" : filled ? "Filled in a sample history for the last two weeks. Clear sample takes it out." : "You already have check-ins, so no sample was added.");
+    setAnnouncement(!kept ? "" : filled ? "Filled in a sample history for the last two weeks. Clear sample takes it out." : hasHistory(latest) ? "You already have check-ins, so no sample was added." : "No sample was added: your habits changed in another tab.");
   }
   // Removing needs no free space, so it works where writing "none" does not.
   function dropSampleRecord() {
