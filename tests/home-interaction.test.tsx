@@ -154,10 +154,12 @@ describe("a sample saved before 2026-12-30, with its days in a separate record",
   });
 
   it("still clears only the sample, and the old record is gone", () => {
+    const before = JSON.stringify(localStorage);
     visit();
-    expect(localStorage.getItem(OLD_SAMPLE_KEY)).toBe("{}");
+    expect(JSON.stringify(localStorage)).toBe(before); // opening writes nothing, so it cannot undo another tab's tick
     press(button("Clear sample"));
     expect(saved()[0].checks).toEqual({ [TODAY]: true });
+    expect(localStorage.getItem(OLD_SAMPLE_KEY)).toBe("{}");
   });
 
   it("a sample day made the person's own after a failed move stays theirs on the next visit", () => {

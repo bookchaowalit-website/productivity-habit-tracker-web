@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { AppFoot, AppTop, ListButton, Pill, PlusIcon } from "@/components/app-shell";
 import {
-  NAME_MAX, WINDOW_DAYS, addHabit, addSampleHistory, clearSampleHistory, completedOn, hasHistory, hasSample, moveOldSample, setCheck, currentStreak, dayParts, daysBack, habitStore, hasHabitNamed, longDay, removeHabit,
+  NAME_MAX, WINDOW_DAYS, addHabit, addSampleHistory, clearSampleHistory, completedOn, hasHistory, sampleShown, setCheck, currentStreak, dayParts, daysBack, habitStore, hasHabitNamed, longDay, removeHabit,
   renameHabit, restoreHabit, runDepth, signalsIn, streakLabel, todayStore, updateHabits, type Habit,
 } from "@/lib/habits";
 
@@ -70,7 +70,7 @@ export default function Home() {
   // "" on the server and in the static build: anything that depends on the visitor's today renders after hydration.
   const today = useSyncExternalStore(todayStore.subscribe, todayStore.getSnapshot, todayStore.getServerSnapshot);
   const habits = useSyncExternalStore(habitStore.subscribe, habitStore.getSnapshot, habitStore.getServerSnapshot);
-  const sample = hasSample(habits);
+  const sample = useSyncExternalStore(habitStore.subscribe, sampleShown, () => false);
   const days = useMemo(() => (today ? daysBack(WINDOW_DAYS, today) : []), [today]);
   // Format each day once per window, shared by every habit card (not 14 × habits calls per render).
   const dayLabels = useMemo(() => days.map((key) => ({ key, ...dayParts(key), long: longDay(key) })), [days]);
@@ -106,11 +106,6 @@ export default function Home() {
     else if (wasComposing.current) newRef.current?.focus();
     wasComposing.current = composing;
   }, [composing]);
-  useEffect(() => {
-    moveOldSample();
-    window.addEventListener("storage", moveOldSample);
-    return () => window.removeEventListener("storage", moveOldSample);
-  }, []);
   useEffect(() => { if (removed?.viaKeyboard) undoRef.current?.focus(); }, [removed]);
   useEffect(() => {
     if (renaming || !refocusRename.current) return;

@@ -282,9 +282,9 @@ export function updateHabits(change: (habits: Habit[]) => Habit[]): boolean {
   return saved;
 }
 
-/** Moves an old record without waiting for a change: on opening, and when a tab on the old version adds a sample. */
-export function moveOldSample(): void {
+/** Whether the saved habits hold sample days, also ones only an old record knows of. Opening the page writes nothing. */
+export function sampleShown(): boolean {
+  const habits = habitStore.getSnapshot();
   const raw = oldSample();
-  // Nothing to mark yet: the old tab's list may still be on its way. The next change retires a record that fits nothing.
-  if (raw !== null && hasSample(markOldSample(habitStore.getSnapshot(), raw))) updateHabits((habits) => habits);
+  return hasSample(raw === null || (marked?.raw === raw && marked.list === habits) ? habits : markOldSample(habits, raw));
 }
