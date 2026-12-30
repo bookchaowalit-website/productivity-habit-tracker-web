@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { AppFoot, AppTop, ListButton, Pill, PlusIcon } from "@/components/app-shell";
 import {
-  NAME_MAX, WINDOW_DAYS, addHabit, addSampleHistory, clearSampleHistory, completedOn, hasHistory, hasSample, moveOldSample, setCheck, currentStreak, dayParts, daysBack, habitStore, hasHabitNamed, longDay, removeHabit,
+  NAME_MAX, WINDOW_DAYS, addHabit, addSampleHistory, clearSampleHistory, completedOn, hasHistory, dropOldSample, hasSample, moveOldSample, setCheck, currentStreak, dayParts, daysBack, habitStore, hasHabitNamed, longDay, removeHabit,
   renameHabit, restoreHabit, runDepth, signalsIn, streakLabel, todayStore, type Habit,
 } from "@/lib/habits";
 
@@ -219,6 +219,7 @@ export default function Home() {
   }
   function clearSample() {
     const saved = saveOrTakeBack(clearSampleHistory, CLEAR_FAILED);
+    if (saved) dropOldSample();
     setAnnouncement(saved ? "Cleared the sample history." : "");
   }
   function closeRename(habit: Habit) {

@@ -165,7 +165,14 @@ describe("a sample saved before 2026-12-30, with its days in a separate record",
     visit();
     spy.mockRestore();
     expect(localStorage.getItem(OLD_SAMPLE_KEY)).not.toBeNull();
-    expect(button("Clear sample")).toBeDefined();
+    press(button("Clear sample"));
+    expect(localStorage.getItem(OLD_SAMPLE_KEY)).toBeNull();
+    // A cleared day the person ticks later is theirs on the next visit too.
+    press(button("Last 14 days"));
+    press([...host.querySelectorAll('[aria-label^="Move for 20 min, "]')].at(-2)!);
+    visit();
+    expect(button("Clear sample")).toBeUndefined();
+    expect(saved()[0].checks[YESTERDAY]).toBe(true);
   });
 });
 

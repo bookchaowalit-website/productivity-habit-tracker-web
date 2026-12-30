@@ -246,6 +246,15 @@ export function markOldSample(habits: Habit[], raw: string): Habit[] {
   });
 }
 
+/** Once the sample is cleared, an old record that could not be moved must not mark days again. */
+export function dropOldSample(): void {
+  try {
+    window.localStorage.removeItem(OLD_SAMPLE_KEY);
+  } catch {
+    // Storage is blocked: nothing was saved either.
+  }
+}
+
 /** Moves an old sample record into the habit list, once. The record goes only after the marked list is saved. */
 export function moveOldSample(): void {
   try {
