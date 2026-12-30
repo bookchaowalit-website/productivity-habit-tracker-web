@@ -5,7 +5,7 @@
 
 ## What it is
 
-A client-only 14-day habit grid: three starter lanes, add/remove lanes, tap a day to check it, with streaks. Everything is kept in this browser's localStorage.
+A client-only 14-day habit grid: three starter lanes, add/rename/remove lanes, tap a day to check it, with streaks. Everything is kept in this browser's localStorage.
 
 ## Who it is for
 
@@ -15,9 +15,11 @@ A portfolio visitor who wants to try a small daily habit grid.
 
 1. The grid shows the last 14 days ending today (the visitor's local date, filled in after the page loads so a static build date never shows).
 2. Tap a cell to check or uncheck a day; Today and 14-day signals update. The streak counts consecutive checked days; an unchecked today does not break it until the day is over.
-3. Add a lane (Enter or the button) or remove one. Lanes and checks survive a reload; a saved value of the wrong shape is ignored, bad lanes are dropped.
-4. `/api/mcp` answers JSON-RPC with `get_starter_lanes` and `streak` (the page's streak rule on a list of days sent in the request); it never sees a visitor's habits, and unknown tools and methods get JSON-RPC errors.
-5. Front-end and server errors go to Sentry (errors only, personal data stripped) when `NEXT_PUBLIC_SENTRY_DSN` is set.
+3. Add a lane (Enter or the button), rename one (check-ins stay) or remove one. Lanes and checks survive a reload; a saved value of the wrong shape is ignored, bad lanes are dropped.
+4. While there are no check-ins, "Try with sample history" fills in sample days (never today); "Clear sample" removes
+   the days it added.
+5. `/api/mcp` answers JSON-RPC with `get_starter_lanes` and `streak` (the page's streak rule on a list of days sent in the request); it never sees a visitor's habits, and unknown tools and methods get JSON-RPC errors.
+6. Front-end and server errors go to Sentry (errors only, personal data stripped) when `NEXT_PUBLIC_SENTRY_DSN` is set.
 
 ## What does not work (and must not be claimed)
 
