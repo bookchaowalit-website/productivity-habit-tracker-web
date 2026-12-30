@@ -23,7 +23,9 @@ export function createLocalStore<T>(options: {
     } catch {
       return current;
     }
-    if (raw === null || raw === lastRaw) return current;
+    // Nothing saved before or now (both null): the value in memory stands. A saved value that is gone was removed,
+    // maybe by another tab, so it must not live on here.
+    if (raw === lastRaw) return current;
     lastRaw = raw;
     current = parse(raw) ?? fallback;
     return current;

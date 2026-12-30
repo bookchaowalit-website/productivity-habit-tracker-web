@@ -195,19 +195,19 @@ export default function Home() {
   }
   // Sample history goes into the same saved list; the separate sample record lets Clear sample remove only its days.
   function trySample() {
-    const day = todayStore.getSnapshot();
+    const { marks } = addSampleHistory(habitStore.getSnapshot(), todayStore.getSnapshot());
+    const wanted = Object.keys(marks).length > 0;
     let before: Habit[] = [];
     let filled: Habit[] | null = null;
-    let kept = true;
-    // Read and write inside one update, so a check-in another tab just saved is never mixed with the sample. The record
-    // of the sample days is saved first: a sample that could not be cleared later must never reach the list.
-    const saved = habitStore.update((current) => {
-      const result = addSampleHistory(current, day);
-      if (result.habits === current) return current;
-      kept = sampleStore.update(() => result.marks);
-      if (!kept) return current;
+    // The record of the sample days is saved first: a sample that could not be cleared later must never reach the list.
+    // It is saved outside the list's update, which always writes back what it read: a refused record leaves the list
+    // alone, and a saved one is followed by a fresh read, so a check-in another tab just saved is never lost.
+    let kept = !wanted || sampleStore.update(() => marks);
+    const saved = !wanted || !kept || habitStore.update((current) => {
+      if (hasHistory(current)) return current;
       before = current;
-      filled = result.habits;
+      // Only the days in the record, also when another tab has just added a habit.
+      filled = current.map((habit) => (marks[habit.id] ? { ...habit, checks: Object.fromEntries(marks[habit.id].map((day) => [day, true])) } : habit));
       return filled;
     });
     if (filled && !saved) {
@@ -215,7 +215,8 @@ export default function Home() {
       // Only this tab's own list is taken back: one another tab saved in the meantime stays.
       habitStore.update((current) => (current === filled ? before : current));
     }
-    if (!kept) dropSampleRecord();
+    // No sample went in, so its record must not claim another tab's check-ins.
+    if (!kept || (wanted && !filled)) dropSampleRecord();
     setNotice(kept ? "" : SAMPLE_FAILED);
     setAnnouncement(!kept ? "" : filled ? "Filled in a sample history for the last two weeks. Clear sample takes it out." : "You already have check-ins, so no sample was added.");
   }
