@@ -17,7 +17,7 @@ A portfolio visitor who wants to try a small daily habit grid.
 2. Tap a cell to check or uncheck a day; Today and 14-day signals update. The streak counts consecutive checked days; an unchecked today does not break it until the day is over.
 3. Add a lane (Enter or the button), rename one (check-ins stay) or remove one. Lanes and checks survive a reload; a saved value of the wrong shape is ignored, bad lanes are dropped.
 4. While there are no check-ins, "Try with sample history" fills in sample days (never today); "Clear sample" removes
-   the days it added.
+   the days it added, except one the visitor has unticked and ticked again: that one is theirs.
 5. `/api/mcp` answers JSON-RPC with `get_starter_lanes` and `streak` (the page's streak rule on a list of days sent in the request); it never sees a visitor's habits, and unknown tools and methods get JSON-RPC errors.
 6. Front-end and server errors go to Sentry (no tracing; user and request fields are removed, free text is not searched) when `NEXT_PUBLIC_SENTRY_DSN` is set.
 
@@ -33,8 +33,8 @@ A portfolio visitor who wants to try a small daily habit grid.
   mouse pointer rests on it, so a mouse or touch user who waits longer than 6 seconds loses the habit and its history.
   There is no trash or "recently removed" list: that would be a new feature, not a fix (decision 2026-11-18; the 6 s
   batch Undo is the App shell design).
-- **Date rollover:** a tick on Today records the local date at the moment of the tap, and after midnight it flips that
-  new day's saved state (not the state the not-yet-refreshed box shows). The rest of the screen (header,
+- **Date rollover:** a tick on Today records the local date at the moment of the tap, and after midnight it ticks that
+  new day; it unticks only when the not-yet-refreshed box shows a tick and the new day is already saved as done. The rest of the screen (header,
   grid) moves to the new day on the next re-render or within a minute.
 - **Two open tabs:** each write builds on the latest saved data, but a tab only redraws when the browser delivers the
   `storage` event, so for a moment a tab can show data another tab has already changed.

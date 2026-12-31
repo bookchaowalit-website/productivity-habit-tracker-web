@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Home from "@/app/page";
-import { SAMPLE_KEY, SEED_HABITS, STORAGE_KEY, dateKey, daysBack, habitStore } from "@/lib/habits";
+import { SAMPLE_KEY, SEED_HABITS, STORAGE_KEY, dateKey, daysBack, habitStore, sampleStore } from "@/lib/habits";
 
 // Mounted tests for habits on the App shell: Today ticks, the 14-day grid, composer, remove, undo and focus.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -25,8 +25,9 @@ function type(el: HTMLInputElement, value: string) {
 }
 
 beforeEach(() => {
-  // The store keeps its last value in memory: reset it, then clear what that wrote.
+  // The stores keep their last value in memory: reset them, then clear what that wrote.
   habitStore.update(() => SEED_HABITS);
+  sampleStore.update(() => null);
   localStorage.clear();
   host = document.createElement("div");
   document.body.append(host);
@@ -75,6 +76,40 @@ describe("sample history", () => {
     expect($('[role="status"]')!.textContent).toBe("Cleared the sample history.");
     // Real check-ins exist now, so the sample is not offered again.
     expect(button("Try with sample history")).toBeUndefined();
+  });
+});
+
+describe("Clear sample keeps the visitor's own days and stays cleared", () => {
+  const checks = () => saved().map((habit: { checks: object }) => habit.checks);
+  const yesterdayCell = () => [...$(".as-habit")!.querySelectorAll<HTMLButtonElement>(".as-day")].at(-2)!;
+
+  it("a sample day the visitor unticked and ticked again is theirs, so Clear sample keeps it", () => {
+    press(button("Try with sample history"));
+    press(button("Last 14 days", $(".as-side")!));
+    press(yesterdayCell());
+    expect(saved()[0].checks[YESTERDAY]).toBeUndefined();
+    press(yesterdayCell());
+    press(button("Clear sample"));
+    expect(checks()).toEqual([{ [YESTERDAY]: true }, {}, {}]);
+  });
+
+  it("Undo after Clear sample brings the habit back with its own check-ins only", () => {
+    press(button("Try with sample history"));
+    act(() => { $<HTMLInputElement>('[aria-label="Done today: Move for 20 min"]')!.click(); });
+    press($('[aria-label="Remove Move for 20 min"]')!, 1);
+    press(button("Clear sample"));
+    press(button("Undo"));
+    expect(rowNames()).toEqual(["Move for 20 min", "Read before bed", "One deep-work block"]);
+    expect(checks()).toEqual([{ [TODAY]: true }, {}, {}]);
+  });
+
+  it("Undo while the sample is still on brings the sample days back, and Clear sample still takes them out", () => {
+    press(button("Try with sample history"));
+    press($('[aria-label="Remove Move for 20 min"]')!, 1);
+    press(button("Undo"));
+    expect(Object.keys(saved()[0].checks)).toHaveLength(11);
+    press(button("Clear sample"));
+    expect(checks()).toEqual([{}, {}, {}]);
   });
 });
 
@@ -130,6 +165,19 @@ describe("last 14 days", () => {
     act(() => { $<HTMLInputElement>('[aria-label="Done today: Read before bed"]')!.click(); });
     checks = saved().find((h: { name: string }) => h.name === "Read before bed").checks;
     expect(checks).toEqual({ "2026-11-18": true });
+  });
+
+  it("a tap after midnight on an empty box never unticks the new day another tab already saved", () => {
+    act(() => root.unmount());
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 10, 18, 23, 59, 59));
+    root = createRoot(host);
+    act(() => root.render(<Home />));
+    vi.setSystemTime(new Date(2026, 10, 19, 0, 0, 1));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(SEED_HABITS.map((h) => (h.id === "read" ? { ...h, checks: { "2026-11-19": true } } : h))));
+    act(() => { $<HTMLInputElement>('[aria-label="Done today: Read before bed"]')!.click(); });
+    expect(saved()[1].checks).toEqual({ "2026-11-19": true });
+    expect($('[role="status"]')!.textContent).toBe("Read before bed: done on Thursday 19 November.");
   });
 
   it("shows 14 days per habit, marks today, and a tap on yesterday counts toward the streak", () => {

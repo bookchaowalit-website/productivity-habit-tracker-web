@@ -3,12 +3,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { AppFoot, AppTop, ListButton, Pill, PlusIcon } from "@/components/app-shell";
 import {
-  NAME_MAX, WINDOW_DAYS, addHabit, addSampleHistory, clearSampleHistory, completedOn, hasHistory, sampleStore, currentStreak, dayParts, daysBack, habitStore, hasHabitNamed, longDay, removeHabit,
+  NAME_MAX, WINDOW_DAYS, addHabit, addSampleHistory, clearSampleHistory, completedOn, hasHistory, sampleStore, currentStreak, dayParts, daysBack, dropSampleDay, habitStore, hasHabitNamed, longDay, removeHabit,
   renameHabit, restoreHabit, runDepth, signalsIn, streakLabel, todayStore, toggleCheck, type Habit, type SampleMarks,
 } from "@/lib/habits";
 
 type View = "Today" | "History";
-type RemovedEntry = { habit: Habit; beforeId: string | null; afterId: string | null; index: number };
+// `sampleDays`: which of its check-ins were sample days when it was removed.
+type RemovedEntry = { habit: Habit; sampleDays: string[]; beforeId: string | null; afterId: string | null; index: number };
 type RemovedBatch = { items: RemovedEntry[]; viaKeyboard: boolean };
 const SAVE_FAILED = "Could not save: this browser’s storage is full or blocked. Your change shows now but will be lost when you close this page. Free some space, then change something again.";
 const removedLabel = (items: RemovedEntry[]) => (items.length === 1 ? `Removed “${items[0].habit.name}”` : `Removed ${items.length} habits`);
@@ -169,12 +170,15 @@ export default function Home() {
   // flipped back off; the announcement reads what was actually saved.
   function setDone(habit: Habit, day: string, done: boolean) {
     let saved: boolean | null = null;
+    let changed = false;
     save((current) => {
       const latest = current.find((entry) => entry.id === habit.id);
       if (!latest) return current;
       saved = done;
-      return Boolean(latest.checks[day]) === done ? current : toggleCheck(current, habit.id, day);
+      changed = Boolean(latest.checks[day]) !== done;
+      return changed ? toggleCheck(current, habit.id, day) : current;
     });
+    if (changed && sampleStore.getSnapshot()) sampleStore.update((marks) => marks && dropSampleDay(marks, habit.id, day));
     setAnnouncement(saved === null ? `“${habit.name}” was removed in another tab.` : `${habit.name}: ${saved ? "done" : "not done"} on ${longDay(day)}.`);
   }
   function remove(habit: Habit, viaKeyboard: boolean) {
@@ -183,7 +187,7 @@ export default function Home() {
     save((current) => {
       const index = current.findIndex((item) => item.id === habit.id);
       if (index < 0) return current;
-      entry = { habit: current[index], beforeId: current[index + 1]?.id ?? null, afterId: current[index - 1]?.id ?? null, index };
+      entry = { habit: current[index], sampleDays: sampleStore.getSnapshot()?.[habit.id] ?? [], beforeId: current[index + 1]?.id ?? null, afterId: current[index - 1]?.id ?? null, index };
       return removeHabit(current, habit.id);
     });
     if (!entry) return;
@@ -271,8 +275,11 @@ export default function Home() {
     (newRef.current ?? nameRef.current)?.focus();
   }
   function undo() {
-    const items = removedRef.current?.items;
-    if (!items?.length) return;
+    const batch = removedRef.current?.items;
+    if (!batch?.length) return;
+    // Sample days cleared while a habit waited here (in this tab or another) stay cleared.
+    const marks = sampleStore.getSnapshot();
+    const items = batch.map((item) => (marks?.[item.habit.id] ? item : { ...item, habit: clearSampleHistory([item.habit], { [item.habit.id]: item.sampleDays })[0] }));
     // Latest removal first, so each habit goes back before the row that followed it at the time.
     // A name taken meanwhile (another tab) comes back as "name (2)", history kept; say so for a single restore.
     let restoredAs = items[0].habit.name;
@@ -375,9 +382,10 @@ export default function Home() {
                     <li className="as-row as-row-check as-row-habit" key={habit.id} data-renaming={renaming?.id === habit.id ? "true" : undefined}>
                       <label className="as-check">
                         <input type="checkbox" checked={done} disabled={!today} aria-label={`Done today: ${habit.name}`} onChange={(event) => {
-                          // After midnight the box still shows yesterday: the tap means "flip the new day as it is saved".
+                          // After midnight the box still shows yesterday: a tap ticks the new day. It unticks only when the
+                          // box showed a tick and the new day has one saved too.
                           const day = todayStore.getSnapshot();
-                          const chosen = day === today ? event.currentTarget.checked : !habitStore.getSnapshot().find((entry) => entry.id === habit.id)?.checks[day];
+                          const chosen = event.currentTarget.checked || (day !== today && !habitStore.getSnapshot().find((entry) => entry.id === habit.id)?.checks[day]);
                           setDone(habit, day, chosen);
                         }} />
                         <span aria-hidden="true" />

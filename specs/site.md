@@ -16,7 +16,7 @@ code and tests already hold; it adds no new promise. A named test checks the mai
 ### AC-02 Tick today
 
 - **Given / when:** The visitor ticks or unticks a habit for today.
-- **Then:** The done count and streak update and the choice is still there after a reload. If another tab already saved the same choice, it is kept, not flipped back, except for a tap just after midnight before the page has refreshed, which flips what is saved for the new day.
+- **Then:** The done count and streak update and the choice is still there after a reload. If another tab already saved the same choice, it is kept, not flipped back.
 - **Checked by:**
   - `e2e/habits.e2e.ts`: "tick a habit today: progress moves, and it stays after reload"
   - `tests/home-interaction.test.tsx`: "ticking a habit updates the summary card, the streak and storage; ticking all shows All done"
@@ -34,8 +34,10 @@ code and tests already hold; it adds no new promise. A named test checks the mai
 ### AC-04 Past midnight
 
 - **Given / when:** The page stays open past midnight and the visitor ticks a habit in the Today view.
-- **Then:** The tick is saved on the new day, not on the day the page was drawn.
+- **Then:** The tick is saved on the new day, not on the day the page was drawn. Before the page has refreshed, a tap on an empty box always ticks the new day; a tap on a ticked box ticks the new day too, unless that day is already saved as done, then it unticks it.
 - **Checked by:**
+  - `tests/home-interaction.test.tsx`: "a tap after midnight on an empty box never unticks the new day another tab already saved"
+  - `tests/home-interaction.test.tsx`: "a tap after midnight on a box ticked yesterday ticks the new day (state comes from the new day, not the stale box)"
   - `e2e/habits.e2e.ts`: "a page left open past midnight records the new day"
   - `tests/home-interaction.test.tsx`: "a Today tick after midnight, before the screen refreshes, records the new day, not the day the page rendered"
 
@@ -61,8 +63,10 @@ code and tests already hold; it adds no new promise. A named test checks the mai
 ### AC-07 Sample history
 
 - **Given / when:** The visitor has no check-ins and asks to try sample history.
-- **Then:** Sample days are added, never today. Clear sample removes the days the sample added, also one the visitor unticked and ticked again; ticks on other days stay. Undoing the removal of a habit after Clear sample brings its sample days back.
+- **Then:** Sample days are added, never today. Clear sample removes the days the sample added; the visitor's own ticks stay, also on a sample day they unticked and ticked again. Undoing the removal of a habit after Clear sample brings back only its own check-ins.
 - **Checked by:**
+  - `tests/home-interaction.test.tsx`: "a sample day the visitor unticked and ticked again is theirs, so Clear sample keeps it"
+  - `tests/home-interaction.test.tsx`: "Undo after Clear sample brings the habit back with its own check-ins only"
   - `e2e/habits.e2e.ts`: "sample history shows streaks and the 14-day grid, and Clear sample takes only it out"
   - `tests/habits.test.ts`: "adds the sample to lanes with no check-ins, never today, and clears only its own days"
   - `tests/habits.test.ts`: "leaves a list with real check-ins alone"

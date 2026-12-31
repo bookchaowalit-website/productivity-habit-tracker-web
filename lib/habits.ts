@@ -237,6 +237,11 @@ export function clearSampleHistory(habits: Habit[], marks: SampleMarks): Habit[]
   });
 }
 
+/** Forgets one sample day: once the visitor changes it, it is theirs and Clear sample leaves it alone. */
+export function dropSampleDay(marks: SampleMarks, id: string, day: string): SampleMarks {
+  return marks[id]?.includes(day) ? { ...marks, [id]: marks[id].filter((entry) => entry !== day) } : marks;
+}
+
 export function parseSample(raw: string | null): SampleMarks | null {
   if (!raw) return null;
   try {
