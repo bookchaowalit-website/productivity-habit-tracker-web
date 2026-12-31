@@ -34,8 +34,8 @@ A portfolio visitor who wants to try a small daily habit grid.
   There is no trash or "recently removed" list: that would be a new feature, not a fix (decision 2026-11-18; the 6 s
   batch Undo is the App shell design).
 - **Date rollover:** a tick on Today records the local date at the moment of the tap, and after midnight it ticks that
-  new day; it unticks only when the not-yet-refreshed box shows a tick and the new day is already saved as done. The rest of the screen (header,
-  grid) moves to the new day on the next re-render or within a minute.
+  new day. Until the box has refreshed, a tap only ticks, so it never removes a tick another tab saved for the new day.
+  The rest of the screen (header, grid) moves to the new day on the next re-render or within a minute.
 - **Two open tabs:** each write builds on the latest saved data, but a tab only redraws when the browser delivers the
   `storage` event, so for a moment a tab can show data another tab has already changed.
 - **Names over 60 characters** (saved by an older version before the limit): Rename opens with the full name, and

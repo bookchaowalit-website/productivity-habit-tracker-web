@@ -382,11 +382,10 @@ export default function Home() {
                     <li className="as-row as-row-check as-row-habit" key={habit.id} data-renaming={renaming?.id === habit.id ? "true" : undefined}>
                       <label className="as-check">
                         <input type="checkbox" checked={done} disabled={!today} aria-label={`Done today: ${habit.name}`} onChange={(event) => {
-                          // After midnight the box still shows yesterday: a tap ticks the new day. It unticks only when the
-                          // box showed a tick and the new day has one saved too.
+                          // After midnight the box still shows yesterday: a tap only ever ticks the new day, so it never
+                          // removes a tick another tab saved for it. The box then shows the new day and can be unticked.
                           const day = todayStore.getSnapshot();
-                          const chosen = event.currentTarget.checked || (day !== today && !habitStore.getSnapshot().find((entry) => entry.id === habit.id)?.checks[day]);
-                          setDone(habit, day, chosen);
+                          setDone(habit, day, event.currentTarget.checked || day !== today);
                         }} />
                         <span aria-hidden="true" />
                       </label>

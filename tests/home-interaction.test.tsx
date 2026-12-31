@@ -180,6 +180,27 @@ describe("last 14 days", () => {
     expect($('[role="status"]')!.textContent).toBe("Read before bed: done on Thursday 19 November.");
   });
 
+  it("a tap after midnight on a box ticked yesterday never unticks the new day another tab already saved", () => {
+    act(() => root.unmount());
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 10, 18, 23, 59, 59));
+    habitStore.update(() => SEED_HABITS.map((h) => (h.id === "read" ? { ...h, checks: { "2026-11-18": true } } : h)));
+    root = createRoot(host);
+    act(() => root.render(<Home />));
+    const box = () => $<HTMLInputElement>('[aria-label="Done today: Read before bed"]')!;
+    expect(box().checked).toBe(true);
+    vi.setSystemTime(new Date(2026, 10, 19, 0, 0, 1));
+    const both = { "2026-11-18": true, "2026-11-19": true };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(SEED_HABITS.map((h) => (h.id === "read" ? { ...h, checks: both } : h))));
+    act(() => { box().click(); });
+    expect(saved()[1].checks).toEqual(both);
+    expect(box().checked).toBe(true);
+    expect($('[role="status"]')!.textContent).toBe("Read before bed: done on Thursday 19 November.");
+    // The box now shows the new day, so the next tap unticks it.
+    act(() => { box().click(); });
+    expect(saved()[1].checks).toEqual({ "2026-11-18": true });
+  });
+
   it("shows 14 days per habit, marks today, and a tap on yesterday counts toward the streak", () => {
     press(button("Last 14 days", $(".as-side")!));
     expect($("h1")!.textContent).toBe("Last 14 days");
