@@ -178,8 +178,7 @@ export default function Home() {
       changed = Boolean(latest.checks[day]) !== done;
       return changed ? toggleCheck(current, habit.id, day) : current;
     });
-    const marks = sampleStore.getSnapshot();
-    if (changed && marks?.[habit.id]?.includes(day)) sampleStore.update(() => dropSampleDay(marks, habit.id, day));
+    if (changed && sampleStore.getSnapshot()) sampleStore.update((marks) => marks && dropSampleDay(marks, habit.id, day));
     setAnnouncement(saved === null ? `“${habit.name}” was removed in another tab.` : `${habit.name}: ${saved ? "done" : "not done"} on ${longDay(day)}.`);
   }
   function remove(habit: Habit, viaKeyboard: boolean) {
