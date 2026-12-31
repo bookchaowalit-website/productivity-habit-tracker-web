@@ -17,7 +17,7 @@ flowchart LR
   SEED --> GRID["grid of last 14 days, Today and 14-day signals, streaks"]
   KEEP --> GRID
   GRID --> TICK["tap a cell in the 14 days: set that day to the state chosen from the screen"]
-  GRID --> TODAYBOX["Today checkbox: reads the date at the tap, after midnight flips the new day as saved"]
+  GRID --> TODAYBOX["Today checkbox: reads the date at the tap, a box still showing yesterday only ticks the new day"]
   GRID --> ADD["add lane: max 60 chars; blank, duplicate, or a name waiting in Undo is refused"]
   GRID --> REN["rename lane, history kept; same name rules"]
   GRID --> REM["remove lane: Undo toast 6 s from the latest removal, paused while focused; one batch restores all with check-ins"]

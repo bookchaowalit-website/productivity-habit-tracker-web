@@ -34,8 +34,9 @@ code and tests already hold; it adds no new promise. A named test checks the mai
 ### AC-04 Past midnight
 
 - **Given / when:** The page stays open past midnight and the visitor ticks a habit in the Today view.
-- **Then:** The tick is saved on the new day, not on the day the page was drawn. Before the page has refreshed, a tap on an empty box always ticks the new day; a tap on a ticked box ticks the new day too, unless that day is already saved as done, then it unticks it.
+- **Then:** The tick is saved on the new day, not on the day the page was drawn. Before the page has refreshed, a tap always ticks the new day, whether the box shows a tick or not; a tick another tab already saved for the new day is kept.
 - **Checked by:**
+  - `tests/home-interaction.test.tsx`: "a tap after midnight on a box ticked yesterday never unticks the new day another tab already saved"
   - `tests/home-interaction.test.tsx`: "a tap after midnight on an empty box never unticks the new day another tab already saved"
   - `tests/home-interaction.test.tsx`: "a tap after midnight on a box ticked yesterday ticks the new day (state comes from the new day, not the stale box)"
   - `e2e/habits.e2e.ts`: "a page left open past midnight records the new day"
